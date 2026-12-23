@@ -17,6 +17,12 @@ contextBridge.exposeInMainWorld("counterApp", Object.freeze({
   connectDiscordAccount: (clientId) => ipcRenderer.invoke("accounts:connect", clientId),
   openAccount: (accountId) => ipcRenderer.invoke("accounts:open", accountId),
   disconnectAccount: (accountId) => ipcRenderer.invoke("accounts:disconnect", accountId),
+  getBotConfig: () => ipcRenderer.invoke("bot:config:get"),
+  saveBotConfig: (payload) => ipcRenderer.invoke("bot:config:save", payload),
+  forgetBotToken: () => ipcRenderer.invoke("bot:config:forget-token"),
+  startBot: () => ipcRenderer.invoke("bot:start"),
+  stopBot: () => ipcRenderer.invoke("bot:stop"),
+  getBotStatus: () => ipcRenderer.invoke("bot:status"),
   showNotification: (title, body) => ipcRenderer.invoke("app:show-notification", title, body),
   reportRendererError: (message) => ipcRenderer.invoke("app:report-renderer-error", message),
   onMenuAction: (callback) => {
@@ -34,5 +40,21 @@ contextBridge.exposeInMainWorld("counterApp", Object.freeze({
     const listener = (_event, status) => callback(status);
     ipcRenderer.on("app:update-status", listener);
     return () => ipcRenderer.removeListener("app:update-status", listener);
+  },
+  onBotStatus: (callback) => {
+    if (typeof callback !== "function") {
+      throw new TypeError("Le rappel d’état du bot doit être une fonction.");
+    }
+    const listener = (_event, status) => callback(status);
+    ipcRenderer.on("bot:status", listener);
+    return () => ipcRenderer.removeListener("bot:status", listener);
+  },
+  onBotLog: (callback) => {
+    if (typeof callback !== "function") {
+      throw new TypeError("Le rappel de journal du bot doit être une fonction.");
+    }
+    const listener = (_event, entry) => callback(entry);
+    ipcRenderer.on("bot:log", listener);
+    return () => ipcRenderer.removeListener("bot:log", listener);
   }
 }));

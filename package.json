@@ -1,6 +1,6 @@
 {
   "name": "autocounter",
-  "version": "1.9.0",
+  "version": "1.10.0",
   "description": "Compteur local pour Discord avec envoi manuel",
   "main": "src/main.js",
   "scripts": {
@@ -11,6 +11,7 @@
     "release": "electron-builder --win nsis --publish always"
   },
   "dependencies": {
+    "discord.js": "^14.22.1",
     "electron-updater": "^6.8.11"
   },
   "devDependencies": {

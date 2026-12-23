@@ -62,6 +62,9 @@
           <button class="nav-item" data-page="accounts" type="button">
             <span class="nav-icon" aria-hidden="true">◎</span><span>Comptes Discord</span>
           </button>
+          <button class="nav-item" data-page="bot" type="button">
+            <span class="nav-icon" aria-hidden="true">#</span><span>Bot de comptage</span>
+          </button>
           <button class="nav-item" data-page="settings" type="button">
             <span class="nav-icon" aria-hidden="true">⚙</span><span>Préférences</span>
             <span class="nav-key" data-shortcut-key="settings">6</span>
@@ -71,7 +74,7 @@
         <div class="sidebar-bottom">
           <div class="privacy-card">
             <span class="privacy-icon" aria-hidden="true">✓</span>
-            <div><strong>Comptes séparés</strong><small>OAuth2 officiel uniquement</small></div>
+            <div><strong>Comptes séparés</strong><small>OAuth2 et bots officiels</small></div>
           </div>
           <div class="sidebar-version">AUTOCOUNTER <span>DESKTOP</span></div>
         </div>
@@ -383,7 +386,7 @@
                   <li>OAuth2 Authorization Code avec PKCE et vérification de l’état.</li>
                   <li>Le jeton temporaire sert uniquement à lire le profil, puis n’est pas conservé.</li>
                   <li>Compteurs, historique, profils, préférences et IDs sont isolés par compte et restent sur ce PC.</li>
-                  <li>Aucun bot, self-bot, envoi de message ou accès aux salons.</li>
+                  <li>Cette association OAuth n’utilise aucun jeton de compte utilisateur et n’accède pas aux salons.</li>
                 </ul>
                 <p class="panel-description">Dissocier un compte le retire d’AutoCounter et ferme ses fenêtres. Ses données locales restent conservées. Pour révoquer aussi l’autorisation OAuth, retirez AutoCounter dans Discord → Paramètres utilisateur → Applications autorisées.</p>
               </article>
@@ -392,6 +395,85 @@
               <div class="panel-heading"><div><p class="eyebrow">COMPTES ASSOCIÉS</p><h2>Vos espaces de compte</h2></div><span id="account-count" class="result-count">0 compte</span></div>
               <div id="accounts-list" class="accounts-list"></div>
               <div id="accounts-empty" class="empty-state empty-inline"><span class="empty-icon" aria-hidden="true">◎</span><strong>Aucun compte associé</strong><p>Le compte local reste disponible. Associez un compte Discord pour créer son espace indépendant.</p></div>
+            </article>
+          </section>
+
+          <section id="page-bot" class="page" aria-labelledby="bot-title" hidden>
+            <header class="page-heading">
+              <div><p class="eyebrow">BOT DISCORD OFFICIEL</p><h1 id="bot-title">Bot de comptage</h1><p class="page-subtitle">Configurez un bot que vous contrôlez. La connexion et les envois ne commencent qu’après votre clic sur « Connecter et démarrer ».</p></div>
+              <span id="bot-status-chip" class="status-chip" data-state="paused" aria-live="polite"><i aria-hidden="true"></i><span id="bot-status-label">Déconnecté</span></span>
+            </header>
+            <article class="panel bot-status-panel">
+              <div class="bot-status-heading">
+                <div><p class="eyebrow">ÉTAT DE LA CONNEXION</p><h2 id="bot-status-message">Bot déconnecté</h2><p id="bot-identity" class="panel-description">Aucune session Discord active.</p></div>
+                <div class="bot-status-actions">
+                  <button id="bot-start-button" class="button button-primary" type="button">Connecter et démarrer</button>
+                  <button id="bot-stop-button" class="button button-danger-quiet" type="button" disabled>Arrêter le bot</button>
+                </div>
+              </div>
+              <div class="bot-metrics">
+                <div><small>Dernier nombre</small><strong id="bot-last-count">0</strong></div>
+                <div><small>Envois</small><strong id="bot-sent-total">0</strong></div>
+                <div><small>Validés</small><strong id="bot-correct-total">0</strong></div>
+                <div><small>Erreurs</small><strong id="bot-mistakes">0</strong></div>
+              </div>
+            </article>
+            <div class="section-grid bot-configuration-grid">
+              <article class="panel settings-panel">
+                <div class="panel-heading"><div><p class="eyebrow">ACCÈS BOT UNIQUEMENT</p><h2>Connexion au serveur</h2></div><span class="panel-icon" aria-hidden="true">🔒</span></div>
+                <p class="panel-description">Utilisez uniquement le jeton d’un bot créé dans le portail développeur Discord. Il est chiffré par Windows et n’est jamais renvoyé à l’interface. N’entrez pas le jeton d’un compte personnel.</p>
+                <label class="field"><span>Jeton du bot Discord</span><input id="bot-token" type="password" autocomplete="new-password" spellcheck="false" placeholder="Saisi uniquement lors de l’enregistrement"><small id="bot-token-state">Le jeton n’est pas encore enregistré.</small></label>
+                <div class="form-grid bot-id-grid">
+                  <label class="field"><span>ID du serveur</span><input id="bot-guild-id" type="text" inputmode="numeric" maxlength="20" placeholder="17 à 20 chiffres" autocomplete="off"></label>
+                  <label class="field"><span>ID du salon de comptage</span><input id="bot-channel-id" type="text" inputmode="numeric" maxlength="20" placeholder="17 à 20 chiffres" autocomplete="off"></label>
+                  <label class="field"><span>IDs des bots de comptage</span><input id="bot-counter-ids" type="text" placeholder="Séparez plusieurs IDs par des virgules" autocomplete="off"><small>Vide : ID connu par défaut et détection des bots réagissant.</small></label>
+                  <label class="field"><span>IDs des utilisateurs ignorés</span><input id="bot-ignore-users" type="text" placeholder="Facultatif, séparés par des virgules" autocomplete="off"></label>
+                </div>
+                <div class="bot-config-actions">
+                  <button id="bot-save-button" class="button button-outline" type="button">Enregistrer la configuration</button>
+                  <button id="bot-forget-button" class="button button-danger-quiet" type="button">Effacer le jeton enregistré</button>
+                </div>
+              </article>
+              <article class="panel settings-panel">
+                <div class="panel-heading"><div><p class="eyebrow">LIMITES DE SESSION</p><h2>Rythme et arrêt</h2></div><span class="panel-icon" aria-hidden="true">◷</span></div>
+                <div class="form-grid">
+                  <label class="field"><span>Délai moyen avant envoi (s)</span><input id="bot-delay-time" type="number" min="0" max="60" step="0.1"></label>
+                  <label class="field"><span>Variation du délai (s)</span><input id="bot-delay-sd" type="number" min="0" max="60" step="0.1"></label>
+                  <label class="field"><span>Durée de saisie simulée (s)</span><input id="bot-typing-time" type="number" min="0" max="60" step="0.1"></label>
+                  <label class="field"><span>Variation de saisie (s)</span><input id="bot-typing-sd" type="number" min="0" max="60" step="0.1"></label>
+                  <label class="field"><span>Report si un participant écrit (s)</span><input id="bot-typing-grace" type="number" min="0" max="300" step="0.5"></label>
+                  <label class="field"><span>Intervalle minimum entre envois (s)</span><input id="bot-min-interval" type="number" min="2" max="600" step="0.5" required><small>Minimum de 2 secondes pour réduire les envois trop rapides.</small></label>
+                  <label class="field"><span>Nombre de départ (0 = historique)</span><input id="bot-start-at" type="number" min="0" max="9007199254740991" step="1"></label>
+                  <label class="field"><span>Arrêter au nombre (0 = aucun)</span><input id="bot-stop-at" type="number" min="0" max="9007199254740991" step="1"></label>
+                  <label class="field"><span>Maximum d’envois (0 = aucun)</span><input id="bot-max-sends" type="number" min="0" max="500" step="1" required><small>Limité à 500 messages par session.</small></label>
+                  <label class="field"><span>Durée maximale (minutes, 0 = aucune)</span><input id="bot-run-for" type="number" min="0" max="240" step="1" required><small>Au moins une limite d’objectif, d’envois ou de durée est obligatoire.</small></label>
+                  <label class="field"><span>Arrêt après N erreurs (0 = continuer)</span><input id="bot-max-mistakes" type="number" min="0" max="100" step="1"></label>
+                  <label class="field"><span>Délai d’attente Discord (s)</span><input id="bot-timeout" type="number" min="1" max="120" step="1"></label>
+                </div>
+              </article>
+            </div>
+            <div class="section-grid bot-options-grid">
+              <article class="panel settings-panel">
+                <div class="panel-heading"><div><p class="eyebrow">FORMAT DES NOMBRES</p><h2>Expressions et vérification</h2></div></div>
+                <div class="form-grid">
+                  <label class="field"><span>Format des prochains nombres</span><select id="bot-math-mode"><option value="none">Normal</option><option value="random">Aléatoire</option><option value="binary">Binaire</option><option value="hex">Hexadécimal</option><option value="addition">Addition</option><option value="sqrt">Racine carrée</option><option value="sixseven">Décomposition par 67</option></select></label>
+                  <label class="field"><span>Probabilité du format choisi (0–1)</span><input id="bot-math-probability" type="number" min="0" max="1" step="0.05"></label>
+                </div>
+                <label class="toggle-row"><span><strong>Ne pas attendre les réactions de validation</strong><small>À activer seulement si le salon n’utilise pas de bot de validation.</small></span><input id="bot-no-verify" type="checkbox"><i aria-hidden="true"></i></label>
+                <label class="toggle-row"><span><strong>Simulation sans envoi</strong><small>Se connecte et journalise ce qui aurait été envoyé, sans publier de message.</small></span><input id="bot-dry-run" type="checkbox"><i aria-hidden="true"></i></label>
+                <label class="toggle-row"><span><strong>Suivre aussi les nombres envoyés par le bot</strong><small>Les messages envoyés automatiquement par cette session restent toujours ignorés pour éviter une boucle.</small></span><input id="bot-follow-me" type="checkbox"><i aria-hidden="true"></i></label>
+              </article>
+              <article class="panel settings-panel">
+                <div class="panel-heading"><div><p class="eyebrow">DIAGNOSTIC</p><h2>Journaux locaux</h2></div></div>
+                <label class="field"><span>Niveau de détail</span><select id="bot-log-level"><option value="DEBUG">Détaillé</option><option value="INFO">Normal</option><option value="WARNING">Avertissements</option><option value="ERROR">Erreurs seulement</option></select></label>
+                <label class="toggle-row"><span><strong>Ne pas écrire de fichier journal</strong><small>Les événements restent affichés dans cette fenêtre tant qu’elle est ouverte.</small></span><input id="bot-no-log-file" type="checkbox"><i aria-hidden="true"></i></label>
+                <div class="discord-token-note bot-intents-note" role="note"><span aria-hidden="true">ℹ</span><p><strong>Configuration du portail Discord requise.</strong> Activez l’intent privilégié « Message Content » et accordez au bot l’accès au serveur, la lecture de l’historique et l’envoi de messages. Le mode simulation n’envoie rien.</p></div>
+              </article>
+            </div>
+            <article class="panel bot-log-panel">
+              <div class="panel-heading"><div><p class="eyebrow">ACTIVITÉ DE LA SESSION</p><h2>Journal du bot</h2></div><span id="bot-log-count" class="result-count">0 entrée</span></div>
+              <ol id="bot-log-list" class="bot-log-list" aria-live="polite"></ol>
+              <div id="bot-log-empty" class="empty-state empty-inline"><strong>Aucune activité</strong><p>Les événements de connexion et de comptage apparaîtront ici.</p></div>
             </article>
           </section>
 
@@ -490,7 +572,7 @@
               </div>
               <div class="discord-token-note" role="note">
                 <span aria-hidden="true">🔒</span>
-                <p><strong>Aucun champ de jeton.</strong> La connexion passe uniquement par OAuth2 officiel. Le jeton temporaire est utilisé en mémoire pour lire le profil, puis n’est pas conservé.</p>
+                <p><strong>Aucun jeton de compte utilisateur.</strong> L’association de profil passe par OAuth2; le jeton temporaire n’est pas conservé. Un éventuel jeton de bot officiel se configure séparément dans « Bot de comptage ».</p>
               </div>
             </article>
             <article class="privacy-banner"><span aria-hidden="true">✓</span><div><strong>Vos données restent sur votre PC</strong><p>Historique, profils, préférences et identifiants sont stockés localement et séparés par compte. Seule l’autorisation OAuth officielle nécessite une connexion à Discord.</p></div></article>

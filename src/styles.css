@@ -742,6 +742,125 @@ h2 {
   background: var(--muted);
 }
 
+.status-chip[data-state="connected"] i {
+  background: var(--success);
+}
+
+.bot-status-panel,
+.bot-log-panel {
+  margin-bottom: 15px;
+}
+
+.bot-status-panel {
+  padding: 21px;
+}
+
+.bot-status-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.bot-status-heading h2 {
+  margin-bottom: 7px;
+}
+
+.bot-status-actions,
+.bot-config-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.bot-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.bot-metrics > div {
+  display: grid;
+  gap: 5px;
+  padding: 11px 13px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface-raised);
+}
+
+.bot-metrics small {
+  color: var(--muted);
+  font-size: 9px;
+}
+
+.bot-metrics strong {
+  color: var(--text);
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.bot-configuration-grid,
+.bot-options-grid {
+  margin-bottom: 15px;
+}
+
+.bot-id-grid {
+  margin-top: 15px;
+}
+
+.bot-config-actions {
+  margin-top: 16px;
+}
+
+.bot-intents-note {
+  margin-top: 14px;
+}
+
+.bot-log-list {
+  display: grid;
+  max-height: 340px;
+  gap: 6px;
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bot-log-list li {
+  display: grid;
+  grid-template-columns: 76px 62px minmax(0, 1fr);
+  align-items: start;
+  gap: 9px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface-raised);
+  color: var(--text-soft);
+  font-size: 10px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.bot-log-list time {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.bot-log-list li > span:nth-child(2) {
+  color: var(--accent);
+  font-size: 8px;
+  font-weight: 800;
+}
+
+.bot-log-list li > span[data-level="ERROR"] {
+  color: var(--danger);
+}
+
+.bot-log-list li > span[data-level="WARNING"] {
+  color: var(--warning);
+}
+
 @keyframes status-pulse {
   to { opacity: 0.4; }
 }
@@ -2762,6 +2881,19 @@ body.is-compact .count-display {
 @media (max-width: 700px) {
   .workspace-sync-controls {
     grid-template-columns: 1fr;
+  }
+
+  .bot-status-heading {
+    flex-direction: column;
+  }
+
+  .bot-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .bot-log-list li {
+    grid-template-columns: 62px 52px minmax(0, 1fr);
+    gap: 6px;
   }
 }
 

@@ -10,10 +10,13 @@ const {
   ipcMain,
   Menu,
   Notification,
+  safeStorage,
   shell
 } = require("electron");
 const { autoUpdater } = require("electron-updater");
 const AccountLogic = require("./account-logic.js");
+const BotCounterLogic = require("./discord-bot-logic.js");
+const DiscordBotCounter = require("./discord-bot.js");
 const ShortcutLogic = require("./shortcut-logic.js");
 const WorkspaceLogic = require("./workspace-logic.js");
 
@@ -22,6 +25,7 @@ const trustedContents = new Set();
 const windowContexts = new WeakMap();
 const windowShortcuts = new WeakMap();
 const oauthConnections = new Set();
+const botCounters = new Map();
 let alwaysOnTopMenuItem = null;
 let activeShortcuts = ShortcutLogic.defaultShortcutPreferences();
 let isQuitting = false;
@@ -154,6 +158,96 @@ function getWindowContext(event) {
 
 function accountsFilePath() {
   return path.join(app.getPath("userData"), "discord-accounts.json");
+}
+
+function botConfigFilePath(accountId) {
+  const normalizedId = AccountLogic.normalizeAccountId(accountId);
+  if (!normalizedId) throw new TypeError("L’identifiant du compte est invalide.");
+  return path.join(app.getPath("userData"), `discord-bot-${normalizedId}.bin`);
+}
+
+function requireSecureStorage() {
+  if (!safeStorage.isEncryptionAvailable()) {
+    throw new Error("Le chiffrement système n’est pas disponible. Le jeton du bot ne sera pas enregistré.");
+  }
+}
+
+async function readBotSecretData(accountId) {
+  requireSecureStorage();
+  let contents;
+  try {
+    contents = await fs.readFile(botConfigFilePath(accountId));
+  } catch (error) {
+    if (error.code === "ENOENT") return null;
+    throw new Error(`Impossible de lire la configuration du bot : ${error.message}`);
+  }
+
+  let payload;
+  try {
+    payload = JSON.parse(safeStorage.decryptString(contents));
+  } catch (error) {
+    throw new Error(`La configuration chiffrée du bot est illisible : ${error.message}`);
+  }
+  if (!payload || payload.version !== 1 || typeof payload.token !== "string") {
+    throw new Error("La configuration chiffrée du bot a un format non reconnu.");
+  }
+  return {
+    token: payload.token ? BotCounterLogic.validateToken(payload.token) : "",
+    config: BotCounterLogic.validateConfig(payload.config)
+  };
+}
+
+async function writeBotSecretData(accountId, token, config) {
+  requireSecureStorage();
+  const destination = botConfigFilePath(accountId);
+  const temporary = `${destination}.${process.pid}.tmp`;
+  const encrypted = safeStorage.encryptString(JSON.stringify({ version: 1, token, config }));
+  try {
+    await fs.writeFile(temporary, encrypted, { mode: 0o600 });
+    await fs.rename(temporary, destination);
+  } catch (error) {
+    try {
+      await fs.rm(temporary, { force: true });
+    } catch (cleanupError) {
+      throw new Error(
+        `Impossible d’enregistrer la configuration du bot : ${error.message}. Le fichier temporaire n’a pas pu être nettoyé : ${cleanupError.message}`
+      );
+    }
+    throw new Error(`Impossible d’enregistrer la configuration du bot : ${error.message}`);
+  }
+}
+
+function botCounterFor(accountId) {
+  let counter = botCounters.get(accountId);
+  if (counter) return counter;
+
+  counter = new DiscordBotCounter();
+  counter.on("status", (status) => {
+    for (const window of BrowserWindow.getAllWindows()) {
+      if (!window.isDestroyed()
+        && trustedContents.has(window.webContents)
+        && windowContexts.get(window.webContents)?.accountId === accountId) {
+        window.webContents.send("bot:status", status);
+      }
+    }
+  });
+  counter.on("log", (entry) => {
+    for (const window of BrowserWindow.getAllWindows()) {
+      if (!window.isDestroyed()
+        && trustedContents.has(window.webContents)
+        && windowContexts.get(window.webContents)?.accountId === accountId) {
+        window.webContents.send("bot:log", entry);
+      }
+    }
+    if (entry.writeToFile) {
+      const logPath = path.join(app.getPath("logs"), `AutoCounter-bot-${accountId}.log`);
+      void fs.mkdir(path.dirname(logPath), { recursive: true })
+        .then(() => fs.appendFile(logPath, `[${entry.at}] [${entry.level}] ${entry.message}\n`, "utf8"))
+        .catch((error) => console.error(`AutoCounter bot log write failed: ${error.message}`));
+    }
+  });
+  botCounters.set(accountId, counter);
+  return counter;
 }
 
 async function readLinkedAccounts() {
@@ -437,6 +531,7 @@ function installApplicationMenu(shortcuts = activeShortcuts) {
         { label: "Espaces de comptage", accelerator: acceleratorFor("workspaces"), click: () => sendMenuAction("workspaces") },
         { label: "Statistiques", accelerator: acceleratorFor("stats"), click: () => sendMenuAction("stats") },
         { label: "Comptes Discord", click: () => sendMenuAction("accounts") },
+        { label: "Bot de comptage", click: () => sendMenuAction("bot") },
         { label: "Préférences", accelerator: acceleratorFor("settings"), click: () => sendMenuAction("settings") }
       ]
     },
@@ -648,6 +743,61 @@ ipcMain.handle("accounts:disconnect", async (event, accountId) => {
   return updatedAccounts;
 });
 
+ipcMain.handle("bot:config:get", async (event) => {
+  const context = getWindowContext(event);
+  const saved = await readBotSecretData(context.accountId);
+  return {
+    config: saved?.config || { ...BotCounterLogic.DEFAULT_CONFIG },
+    hasToken: Boolean(saved?.token)
+  };
+});
+
+ipcMain.handle("bot:config:save", async (event, payload) => {
+  const context = getWindowContext(event);
+  if (botCounters.get(context.accountId)?.client) {
+    throw new Error("Arrêtez le bot avant de modifier sa configuration.");
+  }
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    throw new TypeError("La configuration du bot est invalide.");
+  }
+  const config = BotCounterLogic.validateConfig(payload.config);
+  const saved = await readBotSecretData(context.accountId);
+  const inputToken = typeof payload.token === "string" ? payload.token.trim() : "";
+  const token = inputToken ? BotCounterLogic.validateToken(inputToken) : saved?.token || "";
+  await writeBotSecretData(context.accountId, token, config);
+  return { config, hasToken: Boolean(token) };
+});
+
+ipcMain.handle("bot:config:forget-token", async (event) => {
+  const context = getWindowContext(event);
+  if (botCounters.get(context.accountId)?.client) {
+    throw new Error("Arrêtez le bot avant d’effacer son jeton.");
+  }
+  const saved = await readBotSecretData(context.accountId);
+  const config = saved?.config || { ...BotCounterLogic.DEFAULT_CONFIG };
+  await writeBotSecretData(context.accountId, "", config);
+  return { config, hasToken: false };
+});
+
+ipcMain.handle("bot:start", async (event) => {
+  const context = getWindowContext(event);
+  const saved = await readBotSecretData(context.accountId);
+  if (!saved?.token) {
+    throw new Error("Enregistrez le jeton du bot avant de démarrer.");
+  }
+  return botCounterFor(context.accountId).start(saved.token, saved.config);
+});
+
+ipcMain.handle("bot:stop", async (event) => {
+  const context = getWindowContext(event);
+  return botCounterFor(context.accountId).stop();
+});
+
+ipcMain.handle("bot:status", (event) => {
+  const context = getWindowContext(event);
+  return botCounterFor(context.accountId).getStatus();
+});
+
 ipcMain.handle("app:show-notification", (event, title, body) => {
   getTrustedWindow(event);
   if (typeof title !== "string" || typeof body !== "string") {
@@ -684,6 +834,11 @@ process.on("unhandledRejection", reportFatalError);
 app.on("before-quit", () => {
   isQuitting = true;
   for (const cancel of [...oauthConnections]) cancel();
+  for (const counter of botCounters.values()) {
+    void counter.stop("AutoCounter fermé.").catch((error) => {
+      console.error(`AutoCounter bot shutdown failed: ${error.message}`);
+    });
+  }
 });
 
 function createWindow(workspaceId = "default", accountId = AccountLogic.LOCAL_ACCOUNT_ID) {

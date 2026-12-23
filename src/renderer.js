@@ -36,6 +36,7 @@ const PAGE_TITLES = {
   profiles: "Profils",
   workspaces: "Espaces de comptage",
   accounts: "Comptes Discord",
+  bot: "Bot de comptage",
   settings: "Préférences"
 };
 
@@ -189,7 +190,47 @@ const elements = {
   discordGuildId: document.querySelector("#discord-guild-id"),
   discordChannelId: document.querySelector("#discord-channel-id"),
   saveDiscordConfigButton: document.querySelector("#save-discord-config"),
-  clearDiscordConfigButton: document.querySelector("#clear-discord-config")
+  clearDiscordConfigButton: document.querySelector("#clear-discord-config"),
+  botToken: document.querySelector("#bot-token"),
+  botTokenState: document.querySelector("#bot-token-state"),
+  botGuildId: document.querySelector("#bot-guild-id"),
+  botChannelId: document.querySelector("#bot-channel-id"),
+  botCounterIds: document.querySelector("#bot-counter-ids"),
+  botIgnoreUsers: document.querySelector("#bot-ignore-users"),
+  botTimeout: document.querySelector("#bot-timeout"),
+  botDelayTime: document.querySelector("#bot-delay-time"),
+  botDelaySd: document.querySelector("#bot-delay-sd"),
+  botTypingTime: document.querySelector("#bot-typing-time"),
+  botTypingSd: document.querySelector("#bot-typing-sd"),
+  botTypingGrace: document.querySelector("#bot-typing-grace"),
+  botMinInterval: document.querySelector("#bot-min-interval"),
+  botStartAt: document.querySelector("#bot-start-at"),
+  botStopAt: document.querySelector("#bot-stop-at"),
+  botMaxSends: document.querySelector("#bot-max-sends"),
+  botRunFor: document.querySelector("#bot-run-for"),
+  botMaxMistakes: document.querySelector("#bot-max-mistakes"),
+  botMathMode: document.querySelector("#bot-math-mode"),
+  botMathProbability: document.querySelector("#bot-math-probability"),
+  botFollowMe: document.querySelector("#bot-follow-me"),
+  botNoVerify: document.querySelector("#bot-no-verify"),
+  botDryRun: document.querySelector("#bot-dry-run"),
+  botLogLevel: document.querySelector("#bot-log-level"),
+  botNoLogFile: document.querySelector("#bot-no-log-file"),
+  botStatusChip: document.querySelector("#bot-status-chip"),
+  botStatusLabel: document.querySelector("#bot-status-label"),
+  botStatusMessage: document.querySelector("#bot-status-message"),
+  botIdentity: document.querySelector("#bot-identity"),
+  botLastCount: document.querySelector("#bot-last-count"),
+  botSentTotal: document.querySelector("#bot-sent-total"),
+  botCorrectTotal: document.querySelector("#bot-correct-total"),
+  botMistakes: document.querySelector("#bot-mistakes"),
+  botStartButton: document.querySelector("#bot-start-button"),
+  botStopButton: document.querySelector("#bot-stop-button"),
+  botSaveButton: document.querySelector("#bot-save-button"),
+  botForgetButton: document.querySelector("#bot-forget-button"),
+  botLogList: document.querySelector("#bot-log-list"),
+  botLogCount: document.querySelector("#bot-log-count"),
+  botLogEmpty: document.querySelector("#bot-log-empty")
 };
 
 let state = { ...Logic.DEFAULT_STATE, events: [] };
@@ -206,6 +247,9 @@ let activeShortcutId = "";
 let activeAccountName = "Compte local";
 let rendererRuntimeError = "";
 let healthCheckRunning = false;
+let botConfigLoaded = false;
+let botHasToken = false;
+let botStatusState = { state: "disconnected", message: "Bot déconnecté" };
 
 function defaultPreferences() {
   return {
@@ -336,6 +380,213 @@ function clearDiscordConfig() {
   }
 }
 
+function collectBotConfig() {
+  const numericInputs = [...document.querySelectorAll("#page-bot input[type='number']")];
+  const invalidInput = numericInputs.find((input) => !input.checkValidity());
+  if (invalidInput) {
+    invalidInput.reportValidity();
+    throw new Error("Corrigez les valeurs numériques signalées avant de continuer.");
+  }
+  return {
+    guildId: elements.botGuildId.value.trim(),
+    channelId: elements.botChannelId.value.trim(),
+    botIds: elements.botCounterIds.value.split(",").map((id) => id.trim()).filter(Boolean),
+    ignoreUserIds: elements.botIgnoreUsers.value.split(",").map((id) => id.trim()).filter(Boolean),
+    timeout: Number(elements.botTimeout.value),
+    delayTimeMean: Number(elements.botDelayTime.value),
+    delayTimeSd: Number(elements.botDelaySd.value),
+    typingTimeMean: Number(elements.botTypingTime.value),
+    typingTimeSd: Number(elements.botTypingSd.value),
+    typingGrace: Number(elements.botTypingGrace.value),
+    minInterval: Number(elements.botMinInterval.value),
+    startAt: Number(elements.botStartAt.value),
+    stopAt: Number(elements.botStopAt.value),
+    maxSends: Number(elements.botMaxSends.value),
+    runFor: Number(elements.botRunFor.value),
+    maxMistakes: Number(elements.botMaxMistakes.value),
+    mathMode: elements.botMathMode.value,
+    mathProbability: Number(elements.botMathProbability.value),
+    followMe: elements.botFollowMe.checked,
+    noVerify: elements.botNoVerify.checked,
+    dryRun: elements.botDryRun.checked,
+    logLevel: elements.botLogLevel.value,
+    noLogFile: elements.botNoLogFile.checked
+  };
+}
+
+function syncBotConfigInputs(config) {
+  const values = {
+    botGuildId: config.guildId,
+    botChannelId: config.channelId,
+    botCounterIds: config.botIds.join(", "),
+    botIgnoreUsers: config.ignoreUserIds.join(", "),
+    botTimeout: config.timeout,
+    botDelayTime: config.delayTimeMean,
+    botDelaySd: config.delayTimeSd,
+    botTypingTime: config.typingTimeMean,
+    botTypingSd: config.typingTimeSd,
+    botTypingGrace: config.typingGrace,
+    botMinInterval: config.minInterval,
+    botStartAt: config.startAt,
+    botStopAt: config.stopAt,
+    botMaxSends: config.maxSends,
+    botRunFor: config.runFor,
+    botMaxMistakes: config.maxMistakes,
+    botMathMode: config.mathMode,
+    botMathProbability: config.mathProbability
+  };
+  for (const [key, value] of Object.entries(values)) elements[key].value = String(value);
+  elements.botFollowMe.checked = config.followMe;
+  elements.botNoVerify.checked = config.noVerify;
+  elements.botDryRun.checked = config.dryRun;
+  elements.botLogLevel.value = config.logLevel;
+  elements.botNoLogFile.checked = config.noLogFile;
+}
+
+async function loadBotConfiguration() {
+  try {
+    const saved = await window.counterApp.getBotConfig();
+    syncBotConfigInputs(saved.config);
+    botHasToken = saved.hasToken === true;
+    elements.botTokenState.textContent = botHasToken
+      ? "Jeton chiffré enregistré sur cet appareil. Laissez vide pour le conserver."
+      : "Le jeton n’est pas encore enregistré.";
+  } catch (error) {
+    showNotice(`Impossible de charger la configuration du bot : ${error.message}`, "error");
+  }
+}
+
+async function saveBotConfiguration() {
+  const result = await window.counterApp.saveBotConfig({
+    token: elements.botToken.value,
+    config: collectBotConfig()
+  });
+  botHasToken = result.hasToken === true;
+  elements.botToken.value = "";
+  elements.botTokenState.textContent = botHasToken
+    ? "Jeton chiffré enregistré sur cet appareil. Laissez vide pour le conserver."
+    : "Configuration enregistrée; aucun jeton de bot n’est encore enregistré.";
+  botConfigLoaded = true;
+  return result;
+}
+
+async function saveBotConfigurationFromButton() {
+  try {
+    await saveBotConfiguration();
+    showNotice("Configuration du bot enregistrée et jeton chiffré.", "success");
+  } catch (error) {
+    showNotice(`Impossible d’enregistrer la configuration : ${error.message}`, "error");
+  }
+}
+
+async function startBotCounter() {
+  elements.botStartButton.disabled = true;
+  try {
+    await saveBotConfiguration();
+    renderBotStatus({
+      ...botStatusState,
+      state: "connecting",
+      message: "Enregistrement sécurisé puis connexion au bot Discord…"
+    });
+    await window.counterApp.startBot();
+  } catch (error) {
+    showNotice(`Impossible de démarrer le bot : ${error.message}`, "error", 0);
+    const status = await window.counterApp.getBotStatus().catch(() => botStatusState);
+    renderBotStatus(status);
+  }
+}
+
+async function stopBotCounter() {
+  elements.botStopButton.disabled = true;
+  try {
+    const status = await window.counterApp.stopBot();
+    renderBotStatus(status);
+    showNotice("Bot arrêté.", "success");
+  } catch (error) {
+    showNotice(`Impossible d’arrêter le bot : ${error.message}`, "error");
+  }
+}
+
+async function forgetBotToken() {
+  if (!botHasToken) {
+    showNotice("Aucun jeton enregistré à effacer.", "warning");
+    return;
+  }
+  if (!window.confirm("Effacer le jeton de bot chiffré de cet appareil ? Cette action ne révoque pas le jeton auprès de Discord.")) return;
+  try {
+    const result = await window.counterApp.forgetBotToken();
+    botHasToken = result.hasToken === true;
+    elements.botToken.value = "";
+    elements.botTokenState.textContent = "Jeton supprimé de cet appareil. Pour le révoquer, régénérez-le dans le portail développeur Discord.";
+    showNotice("Jeton effacé de cet appareil.", "success");
+  } catch (error) {
+    showNotice(`Impossible d’effacer le jeton : ${error.message}`, "error");
+  }
+}
+
+function renderBotStatus(status) {
+  if (!status || typeof status !== "object") return;
+  botStatusState = status;
+  const labels = {
+    disconnected: ["paused", "Déconnecté"],
+    connecting: ["checking", "Connexion"],
+    running: ["ready", "En écoute"],
+    paused: ["paused", "Reconnexion"],
+    complete: ["complete", "Objectif atteint"],
+    error: ["error", "Erreur"]
+  };
+  const [state, label] = labels[status.state] || labels.disconnected;
+  elements.botStatusChip.dataset.state = state;
+  elements.botStatusLabel.textContent = label;
+  elements.botStatusMessage.textContent = status.message || "Bot déconnecté";
+  const location = [status.username, status.channelName && `#${status.channelName}`, status.guildName]
+    .filter(Boolean)
+    .join(" · ");
+  elements.botIdentity.textContent = location || "Aucune session Discord active.";
+  elements.botLastCount.textContent = String(status.lastCount || 0);
+  elements.botSentTotal.textContent = String(status.sentTotal || 0);
+  elements.botCorrectTotal.textContent = String(status.correctTotal || 0);
+  elements.botMistakes.textContent = String(status.mistakes || 0);
+  const connected = !["disconnected", "error"].includes(status.state);
+  elements.botStartButton.disabled = connected;
+  elements.botStopButton.disabled = !connected;
+}
+
+function appendBotLog(entry) {
+  if (!entry || typeof entry.message !== "string") return;
+  const row = document.createElement("li");
+  const time = document.createElement("time");
+  const level = document.createElement("span");
+  const message = document.createElement("span");
+  const date = new Date(entry.at);
+  time.textContent = Number.isNaN(date.getTime())
+    ? "--:--:--"
+    : date.toLocaleTimeString("fr-FR");
+  level.textContent = String(entry.level || "INFO");
+  level.dataset.level = level.textContent;
+  message.textContent = entry.message;
+  row.append(time, level, message);
+  elements.botLogList.prepend(row);
+  while (elements.botLogList.childElementCount > 100) {
+    elements.botLogList.lastElementChild.remove();
+  }
+  const count = elements.botLogList.childElementCount;
+  elements.botLogCount.textContent = `${count} entrée${count === 1 ? "" : "s"}`;
+  elements.botLogEmpty.hidden = count > 0;
+}
+
+async function renderBotPage() {
+  if (!botConfigLoaded) {
+    botConfigLoaded = true;
+    await loadBotConfiguration();
+  }
+  try {
+    renderBotStatus(await window.counterApp.getBotStatus());
+  } catch (error) {
+    showNotice(`Impossible de lire l’état du bot : ${error.message}`, "error");
+  }
+}
+
 function showNotice(message, kind = "success", timeout = 3600) {
   clearTimeout(noticeTimer);
   elements.notice.textContent = message;
@@ -441,6 +692,7 @@ function navigateTo(pageName) {
   if (pageName === "profiles") renderProfiles();
   if (pageName === "workspaces") renderWorkspaces();
   if (pageName === "accounts") renderAccounts();
+  if (pageName === "bot") void renderBotPage();
   if (pageName === "settings") renderShortcutSettings();
 }
 
@@ -1852,6 +2104,7 @@ function handleMenuAction(action) {
     stats: () => navigateTo("stats"),
     workspaces: () => navigateTo("workspaces"),
     accounts: () => navigateTo("accounts"),
+    bot: () => navigateTo("bot"),
     settings: () => navigateTo("settings")
   };
   commands[action]?.();
@@ -1907,6 +2160,10 @@ elements.exportHistoryButton.addEventListener("click", exportHistory);
 elements.exportStatsButton.addEventListener("click", exportStatistics);
 elements.saveDiscordConfigButton.addEventListener("click", saveDiscordConfig);
 elements.clearDiscordConfigButton.addEventListener("click", clearDiscordConfig);
+elements.botSaveButton.addEventListener("click", saveBotConfigurationFromButton);
+elements.botStartButton.addEventListener("click", startBotCounter);
+elements.botStopButton.addEventListener("click", stopBotCounter);
+elements.botForgetButton.addEventListener("click", forgetBotToken);
 elements.connectAccountButton.addEventListener("click", connectAccount);
 elements.accountsList.addEventListener("click", handleAccountAction);
 elements.openLocalAccountButton.addEventListener("click", async () => {
@@ -1990,6 +2247,11 @@ elements.alwaysOnTop.addEventListener("change", async () => {
 document.addEventListener("keydown", handleShortcutRecording, true);
 window.counterApp.onMenuAction(handleMenuAction);
 window.counterApp.onUpdateStatus(renderUpdateStatus);
+window.counterApp.onBotStatus(renderBotStatus);
+window.counterApp.onBotLog(appendBotLog);
+window.counterApp.getBotStatus()
+  .then(renderBotStatus)
+  .catch((error) => showNotice(`Impossible de lire l’état du bot : ${error.message}`, "error"));
 window.counterApp.getUpdateStatus()
   .then(renderUpdateStatus)
   .catch((error) => renderUpdateStatus({
