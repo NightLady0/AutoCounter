@@ -403,11 +403,26 @@
               <div><p class="eyebrow">BOT DISCORD OFFICIEL</p><h1 id="bot-title">Bot de comptage</h1><p class="page-subtitle">Configurez un bot que vous contrôlez. La connexion et les envois ne commencent qu’après votre clic sur « Connecter et démarrer ».</p></div>
               <span id="bot-status-chip" class="status-chip" data-state="paused" aria-live="polite"><i aria-hidden="true"></i><span id="bot-status-label">Déconnecté</span></span>
             </header>
+            <article class="panel bot-profiles-panel">
+              <div class="panel-heading">
+                <div><p class="eyebrow">PROFILS INDÉPENDANTS</p><h2>Mes bots Discord</h2><p class="panel-description">Chaque profil garde son propre jeton, serveur, salon et réglages.</p></div>
+                <button id="bot-new-profile-button" class="button button-outline" type="button">Ajouter un bot</button>
+              </div>
+              <div id="bot-profiles-list" class="bot-profiles-list"></div>
+              <div class="bot-profile-toolbar">
+                <span id="bot-selection-count" class="result-count">0 sélectionné · maximum 5 actifs</span>
+                <div class="bot-profile-actions">
+                  <button id="bot-start-selected-button" class="button button-primary" type="button" disabled>Démarrer la sélection</button>
+                  <button id="bot-stop-selected-button" class="button button-danger-quiet" type="button" disabled>Arrêter la sélection</button>
+                </div>
+              </div>
+              <p class="bot-profile-note">Jusqu’à 20 profils peuvent être enregistrés, avec 5 bots actifs simultanément au maximum dans l’application. Un seul profil peut fonctionner dans un même salon, pour éviter les envois concurrents.</p>
+            </article>
             <article class="panel bot-status-panel">
               <div class="bot-status-heading">
                 <div><p class="eyebrow">ÉTAT DE LA CONNEXION</p><h2 id="bot-status-message">Bot déconnecté</h2><p id="bot-identity" class="panel-description">Aucune session Discord active.</p></div>
                 <div class="bot-status-actions">
-                  <button id="bot-start-button" class="button button-primary" type="button">Connecter et démarrer</button>
+                  <button id="bot-start-button" class="button button-primary" type="button">Enregistrer et démarrer ce bot</button>
                   <button id="bot-stop-button" class="button button-danger-quiet" type="button" disabled>Arrêter le bot</button>
                 </div>
               </div>
@@ -422,6 +437,7 @@
               <article class="panel settings-panel">
                 <div class="panel-heading"><div><p class="eyebrow">ACCÈS BOT UNIQUEMENT</p><h2>Connexion au serveur</h2></div><span class="panel-icon" aria-hidden="true">🔒</span></div>
                 <p class="panel-description">Utilisez uniquement le jeton d’un bot créé dans le portail développeur Discord. Il est chiffré par Windows et n’est jamais renvoyé à l’interface. N’entrez pas le jeton d’un compte personnel.</p>
+                <label class="field"><span>Nom de ce profil</span><input id="bot-profile-name" type="text" maxlength="40" autocomplete="off" placeholder="Ex. Bot serveur principal"></label>
                 <label class="field"><span>Jeton du bot Discord</span><input id="bot-token" type="password" autocomplete="new-password" spellcheck="false" placeholder="Saisi uniquement lors de l’enregistrement"><small id="bot-token-state">Le jeton n’est pas encore enregistré.</small></label>
                 <div class="form-grid bot-id-grid">
                   <label class="field"><span>ID du serveur</span><input id="bot-guild-id" type="text" inputmode="numeric" maxlength="20" placeholder="17 à 20 chiffres" autocomplete="off"></label>
@@ -432,6 +448,7 @@
                 <div class="bot-config-actions">
                   <button id="bot-save-button" class="button button-outline" type="button">Enregistrer la configuration</button>
                   <button id="bot-forget-button" class="button button-danger-quiet" type="button">Effacer le jeton enregistré</button>
+                  <button id="bot-delete-profile-button" class="button button-danger-quiet" type="button">Supprimer ce profil</button>
                 </div>
               </article>
               <article class="panel settings-panel">

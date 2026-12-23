@@ -746,9 +746,120 @@ h2 {
   background: var(--success);
 }
 
+.bot-profiles-panel,
 .bot-status-panel,
 .bot-log-panel {
   margin-bottom: 15px;
+}
+
+.bot-profiles-panel {
+  padding: 18px 21px;
+}
+
+.bot-profiles-list {
+  display: grid;
+  gap: 7px;
+}
+
+.bot-profile-row {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface-raised);
+}
+
+.bot-profile-row[data-selected="true"] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent-soft);
+}
+
+.bot-profile-row > input {
+  accent-color: var(--accent-strong);
+}
+
+.bot-profile-edit {
+  display: grid;
+  justify-items: start;
+  gap: 3px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.bot-profile-edit strong,
+.bot-profile-edit small {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bot-profile-edit strong {
+  color: var(--text);
+  font-size: 12px;
+}
+
+.bot-profile-edit small,
+.bot-profile-note {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.bot-profile-state {
+  padding: 4px 8px;
+  border-radius: 20px;
+  background: var(--surface-hover);
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.bot-profile-state[data-state="running"],
+.bot-profile-state[data-state="complete"] {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.bot-profile-state[data-state="connecting"],
+.bot-profile-state[data-state="paused"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.bot-profile-state[data-state="error"] {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.bot-profile-toolbar,
+.bot-profile-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.bot-profile-toolbar {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.bot-profile-actions {
+  justify-content: flex-end;
+}
+
+.bot-profile-note {
+  margin: 10px 0 0;
+  line-height: 1.5;
 }
 
 .bot-status-panel {

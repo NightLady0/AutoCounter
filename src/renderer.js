@@ -191,6 +191,13 @@ const elements = {
   discordChannelId: document.querySelector("#discord-channel-id"),
   saveDiscordConfigButton: document.querySelector("#save-discord-config"),
   clearDiscordConfigButton: document.querySelector("#clear-discord-config"),
+  botProfilesList: document.querySelector("#bot-profiles-list"),
+  botProfileName: document.querySelector("#bot-profile-name"),
+  botNewProfileButton: document.querySelector("#bot-new-profile-button"),
+  botDeleteProfileButton: document.querySelector("#bot-delete-profile-button"),
+  botStartSelectedButton: document.querySelector("#bot-start-selected-button"),
+  botStopSelectedButton: document.querySelector("#bot-stop-selected-button"),
+  botSelectionCount: document.querySelector("#bot-selection-count"),
   botToken: document.querySelector("#bot-token"),
   botTokenState: document.querySelector("#bot-token-state"),
   botGuildId: document.querySelector("#bot-guild-id"),
@@ -248,6 +255,13 @@ let activeAccountName = "Compte local";
 let rendererRuntimeError = "";
 let healthCheckRunning = false;
 let botConfigLoaded = false;
+let botProfiles = [];
+let selectedBotProfileId = "";
+let selectedBotProfileIds = new Set();
+let botProfileStatuses = new Map();
+let botProfileLogs = new Map();
+let botProfileDirty = false;
+let botMaxConcurrent = 5;
 let botHasToken = false;
 let botStatusState = { state: "disconnected", message: "Bot déconnecté" };
 
@@ -443,37 +457,161 @@ function syncBotConfigInputs(config) {
   elements.botNoLogFile.checked = config.noLogFile;
 }
 
+function botStatusIsActive(status) {
+  return ["connecting", "running", "paused", "complete"].includes(status?.state);
+}
+
+function currentBotProfile() {
+  return botProfiles.find((profile) => profile.id === selectedBotProfileId) || null;
+}
+
+function replaceBotProfile(profile) {
+  const index = botProfiles.findIndex((item) => item.id === profile.id);
+  if (index < 0) botProfiles.push(profile);
+  else botProfiles[index] = profile;
+  if (profile.status) botProfileStatuses.set(profile.id, profile.status);
+}
+
+function renderBotProfiles() {
+  elements.botProfilesList.replaceChildren();
+  for (const profile of botProfiles) {
+    const status = botProfileStatuses.get(profile.id) || profile.status;
+    const row = document.createElement("div");
+    row.className = "bot-profile-row";
+    row.dataset.selected = String(profile.id === selectedBotProfileId);
+
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.checked = selectedBotProfileIds.has(profile.id);
+    checkbox.setAttribute("aria-label", `Sélectionner ${profile.name} pour une action groupée`);
+    checkbox.addEventListener("change", () => {
+      if (checkbox.checked) selectedBotProfileIds.add(profile.id);
+      else selectedBotProfileIds.delete(profile.id);
+      renderBotProfiles();
+    });
+
+    const editButton = document.createElement("button");
+    editButton.type = "button";
+    editButton.className = "bot-profile-edit";
+    editButton.setAttribute("aria-current", String(profile.id === selectedBotProfileId));
+    editButton.addEventListener("click", () => selectBotProfile(profile.id));
+
+    const name = document.createElement("strong");
+    name.textContent = profile.name;
+    const summary = document.createElement("small");
+    const location = status?.channelName
+      ? `#${status.channelName} · ${status.guildName || "Serveur"}`
+      : profile.hasToken ? "Configuration enregistrée" : "À configurer";
+    summary.textContent = `${location} · ${status?.sentTotal || 0} envoi(s)`;
+    editButton.append(name, summary);
+
+    const state = document.createElement("span");
+    state.className = "bot-profile-state";
+    state.dataset.state = status?.state || "disconnected";
+    state.textContent = status?.state === "running" ? "Actif"
+      : status?.state === "connecting" ? "Connexion"
+        : status?.state === "paused" ? "Reconnexion"
+          : status?.state === "complete" ? "Terminé"
+            : status?.state === "error" ? "Erreur"
+              : "Arrêté";
+    row.append(checkbox, editButton, state);
+    elements.botProfilesList.append(row);
+  }
+
+  const selectedIds = [...selectedBotProfileIds];
+  const stoppable = selectedIds.some((id) => botStatusIsActive(botProfileStatuses.get(id)));
+  elements.botSelectionCount.textContent = `${selectedIds.length} sélectionné(s) · limite globale ${botMaxConcurrent}`;
+  elements.botStartSelectedButton.disabled = selectedIds.length === 0;
+  elements.botStopSelectedButton.disabled = !stoppable;
+  elements.botDeleteProfileButton.disabled = botProfiles.length <= 1
+    || botStatusIsActive(botProfileStatuses.get(selectedBotProfileId));
+}
+
+function renderBotLogs() {
+  elements.botLogList.replaceChildren();
+  for (const entry of botProfileLogs.get(selectedBotProfileId) || []) {
+    const row = document.createElement("li");
+    const time = document.createElement("time");
+    const level = document.createElement("span");
+    const message = document.createElement("span");
+    const date = new Date(entry.at);
+    time.textContent = Number.isNaN(date.getTime()) ? "--:--:--" : date.toLocaleTimeString("fr-FR");
+    level.textContent = String(entry.level || "INFO");
+    level.dataset.level = level.textContent;
+    message.textContent = entry.message;
+    row.append(time, level, message);
+    elements.botLogList.append(row);
+  }
+  const count = elements.botLogList.childElementCount;
+  elements.botLogCount.textContent = `${count} entrée${count === 1 ? "" : "s"}`;
+  elements.botLogEmpty.hidden = count > 0;
+}
+
+function showBotProfile(profile) {
+  if (!profile) return;
+  selectedBotProfileId = profile.id;
+  elements.botProfileName.value = profile.name;
+  syncBotConfigInputs(profile.config);
+  botHasToken = profile.hasToken === true;
+  elements.botToken.value = "";
+  elements.botTokenState.textContent = botHasToken
+    ? "Jeton chiffré enregistré pour ce profil. Laissez vide pour le conserver."
+    : "Aucun jeton enregistré pour ce profil.";
+  botProfileDirty = false;
+  renderBotStatus({ profileId: profile.id, status: botProfileStatuses.get(profile.id) || profile.status });
+  renderBotLogs();
+  renderBotProfiles();
+}
+
+async function selectBotProfile(profileId) {
+  if (profileId === selectedBotProfileId) return;
+  if (botProfileDirty && !window.confirm("Abandonner les modifications non enregistrées de ce profil ?")) {
+    renderBotProfiles();
+    return;
+  }
+  const profile = botProfiles.find((item) => item.id === profileId);
+  if (profile) showBotProfile(profile);
+}
+
 async function loadBotConfiguration() {
   try {
-    const saved = await window.counterApp.getBotConfig();
-    syncBotConfigInputs(saved.config);
-    botHasToken = saved.hasToken === true;
-    elements.botTokenState.textContent = botHasToken
-      ? "Jeton chiffré enregistré sur cet appareil. Laissez vide pour le conserver."
-      : "Le jeton n’est pas encore enregistré.";
+    const saved = await window.counterApp.getBotProfiles();
+    botProfiles = saved.profiles;
+    botMaxConcurrent = saved.maxConcurrent;
+    botProfileStatuses = new Map(botProfiles.map((profile) => [profile.id, profile.status]));
+    if (!selectedBotProfileId || !botProfiles.some((profile) => profile.id === selectedBotProfileId)) {
+      selectedBotProfileId = botProfiles[0]?.id || "";
+    }
+    if (selectedBotProfileId) showBotProfile(currentBotProfile());
+    else renderBotProfiles();
+    botConfigLoaded = true;
   } catch (error) {
-    showNotice(`Impossible de charger la configuration du bot : ${error.message}`, "error");
+    showNotice(`Impossible de charger les profils de bot : ${error.message}`, "error");
   }
 }
 
 async function saveBotConfiguration() {
-  const result = await window.counterApp.saveBotConfig({
+  const profile = await window.counterApp.saveBotProfile({
+    profileId: selectedBotProfileId,
+    name: elements.botProfileName.value,
     token: elements.botToken.value,
     config: collectBotConfig()
   });
-  botHasToken = result.hasToken === true;
+  replaceBotProfile(profile);
+  botHasToken = profile.hasToken;
   elements.botToken.value = "";
   elements.botTokenState.textContent = botHasToken
-    ? "Jeton chiffré enregistré sur cet appareil. Laissez vide pour le conserver."
-    : "Configuration enregistrée; aucun jeton de bot n’est encore enregistré.";
-  botConfigLoaded = true;
-  return result;
+    ? "Jeton chiffré enregistré pour ce profil. Laissez vide pour le conserver."
+    : "Configuration enregistrée; aucun jeton n’est associé à ce profil.";
+  botProfileDirty = false;
+  renderBotProfiles();
+  return profile;
 }
 
 async function saveBotConfigurationFromButton() {
   try {
     await saveBotConfiguration();
-    showNotice("Configuration du bot enregistrée et jeton chiffré.", "success");
+    showNotice("Configuration de ce profil enregistrée et jeton chiffré.", "success");
   } catch (error) {
     showNotice(`Impossible d’enregistrer la configuration : ${error.message}`, "error");
   }
@@ -483,50 +621,145 @@ async function startBotCounter() {
   elements.botStartButton.disabled = true;
   try {
     await saveBotConfiguration();
-    renderBotStatus({
-      ...botStatusState,
-      state: "connecting",
-      message: "Enregistrement sécurisé puis connexion au bot Discord…"
-    });
-    await window.counterApp.startBot();
+    const status = await window.counterApp.startBot(selectedBotProfileId);
+    renderBotStatus({ profileId: selectedBotProfileId, status });
+    showNotice(`Démarrage de « ${currentBotProfile()?.name || "bot"} » demandé.`, "success");
   } catch (error) {
     showNotice(`Impossible de démarrer le bot : ${error.message}`, "error", 0);
-    const status = await window.counterApp.getBotStatus().catch(() => botStatusState);
-    renderBotStatus(status);
+    await loadBotConfiguration();
   }
 }
 
 async function stopBotCounter() {
   elements.botStopButton.disabled = true;
   try {
-    const status = await window.counterApp.stopBot();
-    renderBotStatus(status);
+    const status = await window.counterApp.stopBot(selectedBotProfileId);
+    renderBotStatus({ profileId: selectedBotProfileId, status });
     showNotice("Bot arrêté.", "success");
   } catch (error) {
     showNotice(`Impossible d’arrêter le bot : ${error.message}`, "error");
   }
 }
 
+async function startSelectedBots() {
+  const profileIds = [...selectedBotProfileIds];
+  if (!profileIds.length) return;
+  try {
+    if (botProfileDirty) {
+      if (!profileIds.includes(selectedBotProfileId)) {
+        throw new Error("Enregistrez ou abandonnez d’abord les changements du profil actuellement affiché.");
+      }
+      await saveBotConfiguration();
+    }
+    const results = await window.counterApp.startBots(profileIds);
+    const started = results.filter((result) => result.started).length;
+    const failures = results.filter((result) => !result.started);
+    const details = failures.map((result) => {
+      const profile = botProfiles.find((item) => item.id === result.profileId);
+      return `${profile?.name || "Bot"} : ${result.message}`;
+    }).join(" · ");
+    showNotice(
+      `${started} démarrage(s) demandé(s)${failures.length ? `, ${failures.length} échec(s) : ${details}` : "."}`,
+      failures.length ? "warning" : "success",
+      failures.length ? 0 : 3600
+    );
+    await loadBotConfiguration();
+  } catch (error) {
+    showNotice(`Impossible de démarrer la sélection : ${error.message}`, "error", 0);
+  }
+}
+
+async function stopSelectedBots() {
+  const profileIds = [...selectedBotProfileIds];
+  if (!profileIds.length) return;
+  try {
+    const results = await window.counterApp.stopBots(profileIds);
+    for (const result of results) {
+      botProfileStatuses.set(result.profileId, result.status);
+    }
+    renderBotStatus({
+      profileId: selectedBotProfileId,
+      status: botProfileStatuses.get(selectedBotProfileId)
+    });
+    renderBotProfiles();
+    showNotice(`${results.length} bot(s) arrêté(s).`, "success");
+  } catch (error) {
+    showNotice(`Impossible d’arrêter la sélection : ${error.message}`, "error");
+  }
+}
+
+async function createBotProfile() {
+  if (botProfileDirty && !window.confirm("Abandonner les modifications non enregistrées pour créer un profil ?")) return;
+  try {
+    const names = new Set(botProfiles.map((profile) => profile.name.toLocaleLowerCase("fr-FR")));
+    let index = botProfiles.length + 1;
+    while (names.has(`bot ${index}`.toLocaleLowerCase("fr-FR"))) index += 1;
+    const profile = await window.counterApp.createBotProfile(`Bot ${index}`);
+    replaceBotProfile(profile);
+    showBotProfile(profile);
+    showNotice(`Profil « ${profile.name} » créé.`, "success");
+  } catch (error) {
+    showNotice(`Impossible de créer le profil : ${error.message}`, "error");
+  }
+}
+
+async function deleteCurrentBotProfile() {
+  const profile = currentBotProfile();
+  if (!profile || botProfiles.length <= 1) return;
+  if (!window.confirm(`Supprimer « ${profile.name} » et son jeton chiffré ?`)) return;
+  try {
+    const result = await window.counterApp.deleteBotProfile(profile.id);
+    botProfiles = result.profiles;
+    selectedBotProfileIds.delete(profile.id);
+    botProfileStatuses.delete(profile.id);
+    botProfileLogs.delete(profile.id);
+    selectedBotProfileId = botProfiles[0]?.id || "";
+    if (selectedBotProfileId) showBotProfile(currentBotProfile());
+    showNotice(`Profil « ${profile.name} » supprimé.`, "success");
+  } catch (error) {
+    showNotice(`Impossible de supprimer le profil : ${error.message}`, "error");
+  }
+}
+
 async function forgetBotToken() {
   if (!botHasToken) {
-    showNotice("Aucun jeton enregistré à effacer.", "warning");
+    showNotice("Aucun jeton enregistré pour ce profil.", "warning");
     return;
   }
-  if (!window.confirm("Effacer le jeton de bot chiffré de cet appareil ? Cette action ne révoque pas le jeton auprès de Discord.")) return;
+  if (!window.confirm("Effacer le jeton chiffré de ce profil ? Cette action ne révoque pas le jeton auprès de Discord.")) return;
   try {
-    const result = await window.counterApp.forgetBotToken();
-    botHasToken = result.hasToken === true;
+    const profile = await window.counterApp.forgetBotToken(selectedBotProfileId);
+    replaceBotProfile(profile);
+    botHasToken = false;
     elements.botToken.value = "";
-    elements.botTokenState.textContent = "Jeton supprimé de cet appareil. Pour le révoquer, régénérez-le dans le portail développeur Discord.";
-    showNotice("Jeton effacé de cet appareil.", "success");
+    elements.botTokenState.textContent = "Jeton supprimé de ce profil. Pour le révoquer, régénérez-le dans le portail développeur Discord.";
+    renderBotProfiles();
+    showNotice("Jeton effacé de ce profil.", "success");
   } catch (error) {
     showNotice(`Impossible d’effacer le jeton : ${error.message}`, "error");
   }
 }
 
-function renderBotStatus(status) {
-  if (!status || typeof status !== "object") return;
-  botStatusState = status;
+function renderBotStatus(payload) {
+  if (!payload || typeof payload !== "object") return;
+  const profileId = payload.profileId;
+  let status = payload.status;
+  if (profileId && status && typeof status === "object") {
+    botProfileStatuses.set(profileId, status);
+    if (profileId !== selectedBotProfileId) {
+      renderBotProfiles();
+      return;
+    }
+  } else if (typeof payload.state === "string") {
+    botProfileStatuses.set(selectedBotProfileId, payload);
+  } else {
+    return;
+  }
+  botStatusState = status || botProfileStatuses.get(selectedBotProfileId);
+  status = status || botStatusState;
+  if (!status) return;
+  const profile = currentBotProfile();
+  if (profile) replaceBotProfile({ ...profile, status });
   const labels = {
     disconnected: ["paused", "Déconnecté"],
     connecting: ["checking", "Connexion"],
@@ -547,43 +780,32 @@ function renderBotStatus(status) {
   elements.botSentTotal.textContent = String(status.sentTotal || 0);
   elements.botCorrectTotal.textContent = String(status.correctTotal || 0);
   elements.botMistakes.textContent = String(status.mistakes || 0);
-  const connected = !["disconnected", "error"].includes(status.state);
+  const connected = botStatusIsActive(status);
   elements.botStartButton.disabled = connected;
   elements.botStopButton.disabled = !connected;
+  renderBotProfiles();
 }
 
-function appendBotLog(entry) {
+function appendBotLog(payload) {
+  if (!payload || typeof payload !== "object") return;
+  const profileId = payload.profileId;
+  const entry = payload.entry;
   if (!entry || typeof entry.message !== "string") return;
-  const row = document.createElement("li");
-  const time = document.createElement("time");
-  const level = document.createElement("span");
-  const message = document.createElement("span");
-  const date = new Date(entry.at);
-  time.textContent = Number.isNaN(date.getTime())
-    ? "--:--:--"
-    : date.toLocaleTimeString("fr-FR");
-  level.textContent = String(entry.level || "INFO");
-  level.dataset.level = level.textContent;
-  message.textContent = entry.message;
-  row.append(time, level, message);
-  elements.botLogList.prepend(row);
-  while (elements.botLogList.childElementCount > 100) {
-    elements.botLogList.lastElementChild.remove();
-  }
-  const count = elements.botLogList.childElementCount;
-  elements.botLogCount.textContent = `${count} entrée${count === 1 ? "" : "s"}`;
-  elements.botLogEmpty.hidden = count > 0;
+  const entries = botProfileLogs.get(profileId) || [];
+  entries.unshift(entry);
+  botProfileLogs.set(profileId, entries.slice(0, 100));
+  if (profileId === selectedBotProfileId) renderBotLogs();
 }
 
 async function renderBotPage() {
   if (!botConfigLoaded) {
-    botConfigLoaded = true;
     await loadBotConfiguration();
   }
-  try {
-    renderBotStatus(await window.counterApp.getBotStatus());
-  } catch (error) {
-    showNotice(`Impossible de lire l’état du bot : ${error.message}`, "error");
+  if (selectedBotProfileId) {
+    renderBotStatus({
+      profileId: selectedBotProfileId,
+      status: botProfileStatuses.get(selectedBotProfileId) || currentBotProfile()?.status
+    });
   }
 }
 
@@ -2160,10 +2382,22 @@ elements.exportHistoryButton.addEventListener("click", exportHistory);
 elements.exportStatsButton.addEventListener("click", exportStatistics);
 elements.saveDiscordConfigButton.addEventListener("click", saveDiscordConfig);
 elements.clearDiscordConfigButton.addEventListener("click", clearDiscordConfig);
+elements.botNewProfileButton.addEventListener("click", createBotProfile);
+elements.botDeleteProfileButton.addEventListener("click", deleteCurrentBotProfile);
+elements.botStartSelectedButton.addEventListener("click", startSelectedBots);
+elements.botStopSelectedButton.addEventListener("click", stopSelectedBots);
 elements.botSaveButton.addEventListener("click", saveBotConfigurationFromButton);
 elements.botStartButton.addEventListener("click", startBotCounter);
 elements.botStopButton.addEventListener("click", stopBotCounter);
 elements.botForgetButton.addEventListener("click", forgetBotToken);
+document.querySelector("#page-bot").addEventListener("input", (event) => {
+  if (event.target.closest(".bot-profiles-list")) return;
+  if (event.target.matches("input, select")) botProfileDirty = true;
+});
+document.querySelector("#page-bot").addEventListener("change", (event) => {
+  if (event.target.closest(".bot-profiles-list")) return;
+  if (event.target.matches("input, select")) botProfileDirty = true;
+});
 elements.connectAccountButton.addEventListener("click", connectAccount);
 elements.accountsList.addEventListener("click", handleAccountAction);
 elements.openLocalAccountButton.addEventListener("click", async () => {
@@ -2249,9 +2483,16 @@ window.counterApp.onMenuAction(handleMenuAction);
 window.counterApp.onUpdateStatus(renderUpdateStatus);
 window.counterApp.onBotStatus(renderBotStatus);
 window.counterApp.onBotLog(appendBotLog);
-window.counterApp.getBotStatus()
-  .then(renderBotStatus)
-  .catch((error) => showNotice(`Impossible de lire l’état du bot : ${error.message}`, "error"));
+window.counterApp.getBotProfiles()
+  .then((result) => {
+    botProfiles = result.profiles;
+    botMaxConcurrent = result.maxConcurrent;
+    botProfileStatuses = new Map(botProfiles.map((profile) => [profile.id, profile.status]));
+    selectedBotProfileId = botProfiles[0]?.id || "";
+    if (selectedBotProfileId) showBotProfile(currentBotProfile());
+    botConfigLoaded = true;
+  })
+  .catch((error) => showNotice(`Impossible de lire les profils de bot : ${error.message}`, "error"));
 window.counterApp.getUpdateStatus()
   .then(renderUpdateStatus)
   .catch((error) => renderUpdateStatus({

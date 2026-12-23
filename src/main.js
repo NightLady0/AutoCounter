@@ -16,6 +16,7 @@ const {
 const { autoUpdater } = require("electron-updater");
 const AccountLogic = require("./account-logic.js");
 const BotCounterLogic = require("./discord-bot-logic.js");
+const BotProfileLogic = require("./discord-bot-profiles.js");
 const DiscordBotCounter = require("./discord-bot.js");
 const ShortcutLogic = require("./shortcut-logic.js");
 const WorkspaceLogic = require("./workspace-logic.js");
@@ -172,36 +173,30 @@ function requireSecureStorage() {
   }
 }
 
-async function readBotSecretData(accountId) {
+async function readBotProfiles(accountId) {
   requireSecureStorage();
   let contents;
   try {
     contents = await fs.readFile(botConfigFilePath(accountId));
   } catch (error) {
-    if (error.code === "ENOENT") return null;
+    if (error.code === "ENOENT") return [BotProfileLogic.createDefaultProfile()];
     throw new Error(`Impossible de lire la configuration du bot : ${error.message}`);
   }
 
-  let payload;
   try {
-    payload = JSON.parse(safeStorage.decryptString(contents));
+    const payload = JSON.parse(safeStorage.decryptString(contents));
+    return BotProfileLogic.decodeSavedPayload(payload);
   } catch (error) {
-    throw new Error(`La configuration chiffrée du bot est illisible : ${error.message}`);
+    throw new Error(`La configuration chiffrée des bots est illisible : ${error.message}`);
   }
-  if (!payload || payload.version !== 1 || typeof payload.token !== "string") {
-    throw new Error("La configuration chiffrée du bot a un format non reconnu.");
-  }
-  return {
-    token: payload.token ? BotCounterLogic.validateToken(payload.token) : "",
-    config: BotCounterLogic.validateConfig(payload.config)
-  };
 }
 
-async function writeBotSecretData(accountId, token, config) {
+async function writeBotProfiles(accountId, profiles) {
   requireSecureStorage();
   const destination = botConfigFilePath(accountId);
   const temporary = `${destination}.${process.pid}.tmp`;
-  const encrypted = safeStorage.encryptString(JSON.stringify({ version: 1, token, config }));
+  const validatedProfiles = BotProfileLogic.validateProfileList(profiles);
+  const encrypted = safeStorage.encryptString(JSON.stringify({ version: 2, profiles: validatedProfiles }));
   try {
     await fs.writeFile(temporary, encrypted, { mode: 0o600 });
     await fs.rename(temporary, destination);
@@ -217,8 +212,13 @@ async function writeBotSecretData(accountId, token, config) {
   }
 }
 
-function botCounterFor(accountId) {
-  let counter = botCounters.get(accountId);
+function botCounterKey(accountId, profileId) {
+  return `${accountId}:${profileId}`;
+}
+
+function botCounterFor(accountId, profileId) {
+  const key = botCounterKey(accountId, profileId);
+  let counter = botCounters.get(key);
   if (counter) return counter;
 
   counter = new DiscordBotCounter();
@@ -227,7 +227,7 @@ function botCounterFor(accountId) {
       if (!window.isDestroyed()
         && trustedContents.has(window.webContents)
         && windowContexts.get(window.webContents)?.accountId === accountId) {
-        window.webContents.send("bot:status", status);
+        window.webContents.send("bot:status", { profileId, status });
       }
     }
   });
@@ -236,17 +236,17 @@ function botCounterFor(accountId) {
       if (!window.isDestroyed()
         && trustedContents.has(window.webContents)
         && windowContexts.get(window.webContents)?.accountId === accountId) {
-        window.webContents.send("bot:log", entry);
+        window.webContents.send("bot:log", { profileId, entry });
       }
     }
     if (entry.writeToFile) {
-      const logPath = path.join(app.getPath("logs"), `AutoCounter-bot-${accountId}.log`);
+      const logPath = path.join(app.getPath("logs"), `AutoCounter-bot-${accountId}-${profileId}.log`);
       void fs.mkdir(path.dirname(logPath), { recursive: true })
         .then(() => fs.appendFile(logPath, `[${entry.at}] [${entry.level}] ${entry.message}\n`, "utf8"))
         .catch((error) => console.error(`AutoCounter bot log write failed: ${error.message}`));
     }
   });
-  botCounters.set(accountId, counter);
+  botCounters.set(key, counter);
   return counter;
 }
 
@@ -743,59 +743,150 @@ ipcMain.handle("accounts:disconnect", async (event, accountId) => {
   return updatedAccounts;
 });
 
-ipcMain.handle("bot:config:get", async (event) => {
+function publicBotProfiles(accountId, profiles) {
+  return profiles.map((profile) => {
+    const counter = botCounters.get(botCounterKey(accountId, profile.id));
+    return BotProfileLogic.toPublicProfile(profile, counter?.getStatus());
+  });
+}
+
+async function startBotProfile(accountId, profileId) {
+  const normalizedProfileId = BotProfileLogic.validateProfileId(profileId);
+  const profiles = await readBotProfiles(accountId);
+  const profile = profiles.find((item) => item.id === normalizedProfileId);
+  if (!profile) throw new Error("Le profil de bot sélectionné n’existe plus.");
+  if (!profile.token) throw new Error(`Enregistrez le jeton de « ${profile.name} » avant de démarrer.`);
+  if (!profile.config) throw new Error(`Enregistrez la configuration de « ${profile.name} » avant de démarrer.`);
+
+  const counter = botCounterFor(accountId, profile.id);
+  if (counter.client) throw new Error(`« ${profile.name} » est déjà connecté.`);
+  const activeCounters = [...botCounters.values()].filter((item) => item.client);
+  BotProfileLogic.assertCanStartProfile(
+    profile.config.channelId,
+    activeCounters.map((item) => item.config?.channelId).filter(Boolean)
+  );
+  return counter.start(profile.token, profile.config);
+}
+
+function requestedProfileIds(value) {
+  if (!Array.isArray(value) || value.length < 1 || value.length > BotProfileLogic.MAX_SAVED_PROFILES) {
+    throw new TypeError("Sélectionnez entre 1 et 20 profils de bot.");
+  }
+  return [...new Set(value.map(BotProfileLogic.validateProfileId))];
+}
+
+ipcMain.handle("bot:profiles:get", async (event) => {
   const context = getWindowContext(event);
-  const saved = await readBotSecretData(context.accountId);
+  const profiles = await readBotProfiles(context.accountId);
   return {
-    config: saved?.config || { ...BotCounterLogic.DEFAULT_CONFIG },
-    hasToken: Boolean(saved?.token)
+    profiles: publicBotProfiles(context.accountId, profiles),
+    maxConcurrent: BotProfileLogic.MAX_CONCURRENT_BOTS
   };
 });
 
-ipcMain.handle("bot:config:save", async (event, payload) => {
+ipcMain.handle("bot:profile:create", async (event, rawName) => {
   const context = getWindowContext(event);
-  if (botCounters.get(context.accountId)?.client) {
-    throw new Error("Arrêtez le bot avant de modifier sa configuration.");
+  const profiles = await readBotProfiles(context.accountId);
+  if (profiles.length >= BotProfileLogic.MAX_SAVED_PROFILES) {
+    throw new Error(`Vous pouvez enregistrer au maximum ${BotProfileLogic.MAX_SAVED_PROFILES} profils.`);
   }
+  const name = BotProfileLogic.validateProfileName(rawName);
+  const profile = { id: crypto.randomUUID(), name, token: "", config: null };
+  const updatedProfiles = BotProfileLogic.validateProfileList([...profiles, profile]);
+  await writeBotProfiles(context.accountId, updatedProfiles);
+  return BotProfileLogic.toPublicProfile(profile);
+});
+
+ipcMain.handle("bot:profile:save", async (event, payload) => {
+  const context = getWindowContext(event);
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
     throw new TypeError("La configuration du bot est invalide.");
   }
+  const profileId = BotProfileLogic.validateProfileId(payload.profileId);
+  const profiles = await readBotProfiles(context.accountId);
+  const index = profiles.findIndex((profile) => profile.id === profileId);
+  if (index < 0) throw new Error("Le profil de bot sélectionné n’existe plus.");
+  if (botCounters.get(botCounterKey(context.accountId, profileId))?.client) {
+    throw new Error("Arrêtez ce bot avant de modifier sa configuration.");
+  }
+  const name = BotProfileLogic.validateProfileName(payload.name);
   const config = BotCounterLogic.validateConfig(payload.config);
-  const saved = await readBotSecretData(context.accountId);
   const inputToken = typeof payload.token === "string" ? payload.token.trim() : "";
-  const token = inputToken ? BotCounterLogic.validateToken(inputToken) : saved?.token || "";
-  await writeBotSecretData(context.accountId, token, config);
-  return { config, hasToken: Boolean(token) };
+  const token = inputToken ? BotCounterLogic.validateToken(inputToken) : profiles[index].token;
+  const updatedProfile = { id: profileId, name, token, config };
+  const updatedProfiles = [...profiles];
+  updatedProfiles[index] = updatedProfile;
+  const validatedProfiles = BotProfileLogic.validateProfileList(updatedProfiles);
+  await writeBotProfiles(context.accountId, validatedProfiles);
+  return BotProfileLogic.toPublicProfile(validatedProfiles[index]);
 });
 
-ipcMain.handle("bot:config:forget-token", async (event) => {
+ipcMain.handle("bot:profile:delete", async (event, rawProfileId) => {
   const context = getWindowContext(event);
-  if (botCounters.get(context.accountId)?.client) {
-    throw new Error("Arrêtez le bot avant d’effacer son jeton.");
+  const profileId = BotProfileLogic.validateProfileId(rawProfileId);
+  const profiles = await readBotProfiles(context.accountId);
+  if (profiles.length <= 1) throw new Error("Conservez au moins un profil de bot.");
+  if (botCounters.get(botCounterKey(context.accountId, profileId))?.client) {
+    throw new Error("Arrêtez ce bot avant de supprimer son profil.");
   }
-  const saved = await readBotSecretData(context.accountId);
-  const config = saved?.config || { ...BotCounterLogic.DEFAULT_CONFIG };
-  await writeBotSecretData(context.accountId, "", config);
-  return { config, hasToken: false };
-});
-
-ipcMain.handle("bot:start", async (event) => {
-  const context = getWindowContext(event);
-  const saved = await readBotSecretData(context.accountId);
-  if (!saved?.token) {
-    throw new Error("Enregistrez le jeton du bot avant de démarrer.");
+  if (!profiles.some((profile) => profile.id === profileId)) {
+    throw new Error("Le profil de bot sélectionné n’existe plus.");
   }
-  return botCounterFor(context.accountId).start(saved.token, saved.config);
+  const updatedProfiles = profiles.filter((profile) => profile.id !== profileId);
+  await writeBotProfiles(context.accountId, updatedProfiles);
+  return { profiles: publicBotProfiles(context.accountId, updatedProfiles) };
 });
 
-ipcMain.handle("bot:stop", async (event) => {
+ipcMain.handle("bot:profile:forget-token", async (event, rawProfileId) => {
   const context = getWindowContext(event);
-  return botCounterFor(context.accountId).stop();
+  const profileId = BotProfileLogic.validateProfileId(rawProfileId);
+  if (botCounters.get(botCounterKey(context.accountId, profileId))?.client) {
+    throw new Error("Arrêtez ce bot avant d’effacer son jeton.");
+  }
+  const profiles = await readBotProfiles(context.accountId);
+  const index = profiles.findIndex((profile) => profile.id === profileId);
+  if (index < 0) throw new Error("Le profil de bot sélectionné n’existe plus.");
+  const updatedProfiles = [...profiles];
+  updatedProfiles[index] = { ...updatedProfiles[index], token: "" };
+  await writeBotProfiles(context.accountId, updatedProfiles);
+  return BotProfileLogic.toPublicProfile(updatedProfiles[index]);
 });
 
-ipcMain.handle("bot:status", (event) => {
+ipcMain.handle("bot:start", async (event, rawProfileId) => {
   const context = getWindowContext(event);
-  return botCounterFor(context.accountId).getStatus();
+  return startBotProfile(context.accountId, rawProfileId);
+});
+
+ipcMain.handle("bot:start-many", async (event, rawProfileIds) => {
+  const context = getWindowContext(event);
+  const profileIds = requestedProfileIds(rawProfileIds);
+  const results = [];
+  for (const profileId of profileIds) {
+    try {
+      await startBotProfile(context.accountId, profileId);
+      results.push({ profileId, started: true, message: "Connexion demandée." });
+    } catch (error) {
+      results.push({ profileId, started: false, message: error.message });
+    }
+  }
+  return results;
+});
+
+ipcMain.handle("bot:stop", async (event, rawProfileId) => {
+  const context = getWindowContext(event);
+  const profileId = BotProfileLogic.validateProfileId(rawProfileId);
+  return botCounterFor(context.accountId, profileId).stop();
+});
+
+ipcMain.handle("bot:stop-many", async (event, rawProfileIds) => {
+  const context = getWindowContext(event);
+  const profileIds = requestedProfileIds(rawProfileIds);
+  const results = [];
+  for (const profileId of profileIds) {
+    const status = await botCounterFor(context.accountId, profileId).stop();
+    results.push({ profileId, stopped: true, status });
+  }
+  return results;
 });
 
 ipcMain.handle("app:show-notification", (event, title, body) => {
