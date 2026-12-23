@@ -1,1 +1,55 @@
-# AutoCounter
+# AutoCounter Desktop
+
+AutoCounter est une application Electron installée sur le PC. Elle s’ouvre dans une fenêtre de bureau dédiée, avec menus natifs, raccourcis clavier et navigation intégrée. Elle ne s’affiche pas dans un navigateur externe.
+
+Les données de comptage restent locales. Une association facultative à Discord utilise OAuth2 officiel, avec le seul droit `identify` pour afficher le profil; l’application n’envoie pas de message et n’accède ni aux salons ni aux conversations. Les nombres sont copiés dans le presse-papiers ; l’envoi et la confirmation restent manuels.
+
+## Utiliser l’application installée
+
+Lancer AutoCounter depuis le raccourci du bureau ou le menu Démarrer.
+
+## Développer et lancer depuis le projet
+
+Node.js LTS et npm sont nécessaires :
+
+```powershell
+npm install
+npm start
+```
+
+Le menu de l’application et les boutons permettent de passer entre le tableau de bord, les règles de session, l’historique, les statistiques, les profils, les espaces indépendants et les préférences.
+
+## Créer l’installateur Windows
+
+```powershell
+npm install
+npm run dist
+```
+
+Le fichier `.exe` est généré dans `release/AutoCounter-Setup-1.9.0.exe`. L’installateur crée des raccourcis dans le menu Démarrer et sur le bureau ; après installation, AutoCounter se lance depuis ces raccourcis, sans ouvrir de terminal.
+
+## Fonctions
+
+- Pas de comptage configurable, valeur de départ après erreur, objectif et quota de copies.
+- Mise en pause/reprise et démarrage de nouvelles sessions avec compteurs distincts.
+- Page Statistiques avec totaux cumulés, taux de confirmation et d’erreur, records, séries, jours actifs, moyenne quotidienne, durée suivie, graphique quotidien empilé et répartition par heure sur 7/30/90 jours, le tout exportable en CSV.
+- Formats normal, aléatoire, addition, racine carrée, binaire, hexadécimal et décomposition par 67.
+- Historique filtrable/recherchable et export CSV via la boîte de dialogue Windows.
+- Profils personnalisés et configurations prêtes à l’emploi.
+- Jusqu’à 16 espaces dans des fenêtres séparées, avec compteurs, statistiques et historiques indépendants. Les espaces peuvent être renommés, ouverts à nouveau ou supprimés.
+- Champ sur le tableau de bord pour saisir le dernier nombre confirmé et calculer immédiatement le suivant. L’envoi Discord reste manuel.
+- Synchronisation locale à la demande du dernier nombre et des règles vers un autre espace du même compte. L’historique et les statistiques de destination restent séparés ; une copie en attente bloque la synchronisation.
+- Association de plusieurs comptes Discord par OAuth2 Authorization Code avec PKCE. Chaque compte dispose d’un espace distinct pour ses compteurs, historiques, préférences, profils, ID de serveur et de salon. Les jetons OAuth temporaires ne sont pas conservés.
+- Thème clair/sombre/système, dix couleurs d’accent, huit ambiances prédéfinies, effets d’ambiance animés activables, mode compact, fenêtre épinglée et notifications optionnelles. Les animations respectent le réglage de mouvement réduit de Windows.
+- Prévisualisation immédiate du thème et de la couleur d’accent depuis les réglages d’apparence; la version reste affichée dans la barre supérieure, quelle que soit la page ouverte.
+- Mises à jour automatiques au démarrage puis toutes les six heures, téléchargement en arrière-plan et installation au prochain arrêt. Le tableau de bord affiche l’état, la progression et le bouton de redémarrage quand une mise à jour est prête.
+- Diagnostic accessible depuis le tableau de bord : vérifie les moteurs locaux, l’interface, le stockage, le pont Electron, la version et les erreurs JavaScript. Le test ne se connecte pas à Discord et n’envoie rien.
+- Configuration locale facultative pour saisir et conserver les IDs de serveur et de salon. Les IDs, historiques et profils sont séparés par compte.
+- Raccourcis modifiables individuellement : activation/désactivation, enregistrement d’une combinaison au clavier et détection des doublons. Ils ne s’appliquent que lorsque l’application est active.
+- Raccourcis par défaut : `Ctrl+Maj+C` copier, `Ctrl+Entrée` confirmer, `Ctrl+N` nouvelle session, `Ctrl+Maj+N` nouvelle instance, `Ctrl+Maj+P` pause et `Ctrl+1…7` navigation.
+
+Les préférences, profils, IDs et les 500 dernières actions sont enregistrés localement et séparés par compte; les espaces d’un même compte gardent des compteurs indépendants. La synchronisation est manuelle, reste dans les espaces du compte actuellement ouvert et ne partage ni les historiques ni les statistiques. Fermer la dernière fenêtre ferme proprement l’application ; une autorisation OAuth en attente est annulée. Pour configurer OAuth2, créez une application Discord, entrez son Client ID dans **Comptes Discord**, puis ajoutez `http://127.0.0.1:32178/oauth/callback` dans ses redirections OAuth2. L’autorisation s’ouvre dans le navigateur système et demande uniquement le profil de base. Le jeton utilisé en mémoire pour lire ce profil n’est pas enregistré. Dissocier un compte ferme ses fenêtres, mais conserve les données locales; pour révoquer également le consentement, retirez AutoCounter dans Discord → Paramètres utilisateur → Applications autorisées. Le fichier `.env` n’est pas utilisé ni inclus dans l’installateur.
+
+## Publier une mise à jour
+
+Les mises à jour utilisent les assets GitHub Releases du dépôt public `NightLady0/AutoCounter`; aucun jeton GitHub n’est embarqué dans l’application. Le dépôt doit être public pour que les installations puissent télécharger les versions. Pour publier une nouvelle version, incrémentez `version` dans `package.json`, poussez un tag correspondant (par exemple `v1.9.0`) et le workflow GitHub Actions crée l’installateur, le fichier `latest.yml` et la release. Les mises à jour déjà installées ne sont pas publiées tant qu’une release publique n’existe pas.

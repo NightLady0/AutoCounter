@@ -1,0 +1,53 @@
+{
+  "name": "autocounter",
+  "version": "1.9.0",
+  "description": "Compteur local pour Discord avec envoi manuel",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "postinstall": "install-electron",
+    "test": "node --test",
+    "dist": "electron-builder --win nsis",
+    "release": "electron-builder --win nsis --publish always"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.autocounter.local",
+    "productName": "AutoCounter",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "src/**/*",
+      "package.json",
+      "README.md",
+      "LICENSE"
+    ],
+    "win": {
+      "target": "nsis",
+      "artifactName": "AutoCounter-Setup-${version}.${ext}"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "NightLady0",
+      "repo": "AutoCounter",
+      "releaseType": "release"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
+  },
+  "allowScripts": {
+    "electron@45.8.2": true,
+    "electron-winstaller@5.4.0": true
+  }
+}

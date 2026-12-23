@@ -1,0 +1,504 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8">
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    >
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#111522">
+    <title>AutoCounter</title>
+    <link rel="stylesheet" href="styles.css">
+    <script src="counter-logic.js" defer></script>
+    <script src="shortcut-logic.js" defer></script>
+    <script src="workspace-logic.js" defer></script>
+    <script src="account-logic.js" defer></script>
+    <script src="stats-logic.js" defer></script>
+    <script src="discord-config-logic.js" defer></script>
+    <script src="renderer.js" defer></script>
+  </head>
+  <body data-theme="dark" data-accent="blue">
+    <div class="desktop-app">
+      <aside class="sidebar">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true"><span>A</span><i></i></div>
+          <div class="brand-name">AutoCounter<span>ESPACE DE COMPTAGE</span></div>
+        </div>
+
+        <button class="workspace-card" data-page="workspaces" type="button" aria-label="Gérer les espaces de comptage">
+          <span class="workspace-indicator" aria-hidden="true"></span>
+          <span class="workspace-card-copy"><strong id="workspace-current-name">Espace principal</strong><small>Gérer les espaces de comptage</small></span>
+          <span class="workspace-card-arrow" aria-hidden="true">⌄</span>
+        </button>
+
+        <nav class="side-nav" aria-label="Navigation principale">
+          <p class="nav-caption">ESPACE DE TRAVAIL</p>
+          <button class="nav-item is-active" data-page="dashboard" type="button">
+            <span class="nav-icon" aria-hidden="true">⌂</span><span>Vue d’ensemble</span>
+            <span class="nav-key" data-shortcut-key="dashboard">1</span>
+          </button>
+          <button class="nav-item" data-page="session" type="button">
+            <span class="nav-icon" aria-hidden="true">↗</span><span>Session & règles</span>
+            <span class="nav-key" data-shortcut-key="session">2</span>
+          </button>
+          <button class="nav-item" data-page="history" type="button">
+            <span class="nav-icon" aria-hidden="true">◷</span><span>Historique</span>
+            <span class="nav-key" data-shortcut-key="history">3</span>
+          </button>
+          <button class="nav-item" data-page="profiles" type="button">
+            <span class="nav-icon" aria-hidden="true">◇</span><span>Profils</span>
+            <span class="nav-key" data-shortcut-key="profiles">4</span>
+          </button>
+          <button class="nav-item" data-page="workspaces" type="button">
+            <span class="nav-icon" aria-hidden="true">▦</span><span>Espaces</span>
+            <span class="nav-key" data-shortcut-key="workspaces">5</span>
+          </button>
+          <button class="nav-item" data-page="stats" type="button">
+            <span class="nav-icon" aria-hidden="true">▤</span><span>Statistiques</span>
+            <span class="nav-key" data-shortcut-key="stats">7</span>
+          </button>
+          <p class="nav-caption nav-caption-spaced">APPLICATION</p>
+          <button class="nav-item" data-page="accounts" type="button">
+            <span class="nav-icon" aria-hidden="true">◎</span><span>Comptes Discord</span>
+          </button>
+          <button class="nav-item" data-page="settings" type="button">
+            <span class="nav-icon" aria-hidden="true">⚙</span><span>Préférences</span>
+            <span class="nav-key" data-shortcut-key="settings">6</span>
+          </button>
+        </nav>
+
+        <div class="sidebar-bottom">
+          <div class="privacy-card">
+            <span class="privacy-icon" aria-hidden="true">✓</span>
+            <div><strong>Comptes séparés</strong><small>OAuth2 officiel uniquement</small></div>
+          </div>
+          <div class="sidebar-version">AUTOCOUNTER <span>DESKTOP</span></div>
+        </div>
+      </aside>
+
+      <div class="app-main">
+        <header class="app-topbar">
+          <div class="breadcrumbs"><span>AutoCounter</span><span class="crumb-separator">/</span><strong id="page-title">Vue d’ensemble</strong></div>
+          <div class="topbar-actions">
+            <span id="active-workspace-label" class="workspace-pill">Espace principal</span>
+            <span id="active-account-label" class="workspace-pill">Compte local</span>
+            <span class="version-pill">Version <strong id="global-app-version">Chargement…</strong></span>
+            <button id="theme-quick-toggle" class="icon-button" type="button" aria-label="Basculer le thème" title="Basculer le thème">◐</button>
+            <button class="avatar-button" data-page="settings" type="button" aria-label="Ouvrir les préférences">J</button>
+          </div>
+        </header>
+
+        <div class="content-scroll">
+          <div id="notice" class="notice" role="status" aria-live="polite"></div>
+
+          <section id="page-dashboard" class="page" aria-labelledby="dashboard-title">
+            <header class="page-heading">
+              <div>
+                <p class="eyebrow">ESPACE DE TRAVAIL</p>
+                <h1 id="dashboard-title">Votre compteur</h1>
+                <p class="page-subtitle">Un suivi clair, vous gardez le contrôle de chaque envoi.</p>
+              </div>
+              <button id="new-session-button" class="button button-outline" type="button">
+                <span aria-hidden="true">＋</span> Nouvelle session
+              </button>
+            </header>
+
+            <article class="panel health-panel">
+              <div class="health-panel-heading">
+                <div>
+                  <p class="eyebrow">DIAGNOSTIC LOCAL</p>
+                  <h2>État du logiciel</h2>
+                  <p id="health-summary" class="panel-description" aria-live="polite">Vérification des fonctions essentielles…</p>
+                </div>
+                <span id="health-status" class="status-chip" data-state="checking" aria-live="polite"><i aria-hidden="true"></i><span id="health-status-label">Vérification</span></span>
+              </div>
+              <div id="health-checks" class="health-checks" aria-label="Résultats du diagnostic"></div>
+              <div class="health-panel-footer">
+                <small id="health-last-run">Test local uniquement : aucune connexion ou action Discord.</small>
+                <button id="health-test-button" class="button button-outline" type="button">Tester maintenant</button>
+              </div>
+            </article>
+            <article class="panel update-center-panel">
+              <div class="update-center-heading">
+                <div>
+                  <p class="eyebrow">AUTOCOUNTER DESKTOP</p>
+                  <h2>Mises à jour</h2>
+                  <p id="update-message" class="panel-description" aria-live="polite">Vérification automatique au démarrage et en arrière-plan.</p>
+                </div>
+                <span id="update-status" class="status-chip" data-state="checking" aria-live="polite">
+                  <i aria-hidden="true"></i><span id="update-status-label">Vérification</span>
+                </span>
+              </div>
+              <div id="update-progress" class="update-progress" role="progressbar" aria-label="Progression du téléchargement de la mise à jour" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden>
+                <div class="update-progress-track"><span id="update-progress-bar"></span></div>
+                <strong id="update-progress-label">0 %</strong>
+              </div>
+              <div class="update-center-footer">
+                <small>Les mises à jour sont téléchargées automatiquement et s’installent à la fermeture ou au redémarrage. Le dépôt GitHub doit être public; aucun jeton n’est intégré à l’application.</small>
+                <div class="update-center-actions">
+                  <button id="update-check-button" class="button button-outline" type="button">Rechercher maintenant</button>
+                  <button id="update-install-button" class="button button-primary" type="button" hidden>Redémarrer et installer</button>
+                </div>
+              </div>
+            </article>
+
+            <div class="dashboard-grid">
+              <div class="dashboard-primary">
+                <article class="hero-card">
+                  <div class="hero-topline">
+                    <span class="eyebrow">PROCHAIN NOMBRE</span>
+                    <span id="session-state" class="status-chip"><i aria-hidden="true"></i> Prêt à compter</span>
+                  </div>
+                  <div class="count-display">
+                    <div id="counter-heading" class="next-count">1</div>
+                    <div class="count-format">
+                      <span id="format-label">Format normal</span>
+                      <strong id="preview">1</strong>
+                    </div>
+                  </div>
+                  <p id="counter-hint" class="hero-hint">Copiez, envoyez manuellement dans Discord, puis confirmez ici.</p>
+                  <div class="hero-actions">
+                    <button id="copy-button" class="button button-primary" type="button">
+                      <span aria-hidden="true">▣</span> Copier le nombre <kbd>Ctrl ⇧ C</kbd>
+                    </button>
+                    <button id="confirm-button" class="button button-confirm" type="button" disabled>
+                      <span aria-hidden="true">✓</span> Confirmer le compte <kbd>Ctrl ↵</kbd>
+                    </button>
+                    <button id="pause-button" class="button button-quiet" type="button">Mettre en pause</button>
+                    <button id="error-button" class="button button-danger-quiet" type="button">Signaler une erreur</button>
+                  </div>
+                  <div class="goal-block">
+                    <div class="goal-copy"><span>Progression vers l’objectif</span><strong id="goal-label">Aucun objectif</strong></div>
+                    <div class="goal-track"><progress id="goal-progress" max="100" value="0">0%</progress><span id="goal-remaining">∞</span></div>
+                  </div>
+                </article>
+
+                <div class="stats-grid" aria-label="Statistiques de la session">
+                  <article class="stat-card"><span class="stat-icon stat-blue">#</span><div><small>Dernier validé</small><strong id="stat-last">0</strong></div></article>
+                  <article class="stat-card"><span class="stat-icon stat-violet">▣</span><div><small>Copies faites</small><strong id="stat-copies">0</strong></div></article>
+                  <article class="stat-card"><span class="stat-icon stat-green">✓</span><div><small>Comptes confirmés</small><strong id="stat-confirmed">0</strong></div></article>
+                  <article class="stat-card"><span class="stat-icon stat-red">!</span><div><small>Erreurs signalées</small><strong id="stat-mistakes">0</strong></div></article>
+                </div>
+              </div>
+
+              <aside class="dashboard-aside">
+                <article class="panel setup-card">
+                  <div class="panel-heading">
+                    <div><p class="eyebrow">RÉGLAGES ACTUELS</p><h2>Votre séquence</h2></div>
+                    <span class="panel-icon" aria-hidden="true">⌁</span>
+                  </div>
+                  <dl class="summary-list">
+                    <div><dt>Pas</dt><dd id="quick-step">+1</dd></div>
+                    <div><dt>Objectif</dt><dd id="quick-limit">Aucun</dd></div>
+                    <div><dt>Format</dt><dd id="quick-format">Normal</dd></div>
+                    <div><dt>Durée</dt><dd id="session-duration">00:00</dd></div>
+                  </dl>
+                  <label class="field dashboard-last-count-field">
+                    <span>Dernier nombre confirmé</span>
+                    <input id="dashboard-last-count" type="number" min="0" max="9007199254740991" step="1" value="0" required>
+                    <small>Saisis manuellement le dernier nombre envoyé ; le suivant sera calculé.</small>
+                  </label>
+                  <button class="button button-soft full-width" data-page="session" type="button">Configurer la session <span aria-hidden="true">→</span></button>
+                </article>
+
+                <article class="panel shortcut-card">
+                  <div class="panel-heading"><div><p class="eyebrow">GAIN DE TEMPS</p><h2>Raccourcis</h2></div></div>
+                  <div id="dashboard-shortcuts" class="shortcut-summary"></div>
+                  <button class="text-button" data-page="settings" type="button">Tous les raccourcis <span aria-hidden="true">→</span></button>
+                </article>
+              </aside>
+            </div>
+          </section>
+
+          <section id="page-session" class="page" aria-labelledby="session-title" hidden>
+            <header class="page-heading">
+              <div><p class="eyebrow">CONFIGURATION</p><h1 id="session-title">Session & règles</h1><p class="page-subtitle">Adaptez le compteur à votre façon de jouer.</p></div>
+              <button id="reset-sequence-button" class="button button-outline" type="button">Repartir de la valeur de départ</button>
+            </header>
+            <div class="section-grid">
+              <article class="panel settings-panel">
+                <div class="panel-heading"><div><p class="eyebrow">SÉQUENCE</p><h2>Valeurs et limites</h2></div></div>
+                <div class="form-grid">
+                  <label class="field"><span>Dernier nombre validé</span><input id="last-count" type="number" min="0" max="9007199254740991" step="1" value="0" required><small>Le nombre de départ de la prochaine copie.</small></label>
+                  <label class="field"><span>Pas de comptage</span><input id="step" type="number" min="1" max="9007199254740991" step="1" value="1" required><small>Ex. 2 pour compter 2, 4, 6…</small></label>
+                  <label class="field"><span>Valeur de reprise après erreur</span><input id="reset-to" type="number" min="0" max="9007199254740991" step="1" value="0" required><small>La séquence repart de cette valeur.</small></label>
+                  <label class="field"><span>Arrêter à l’objectif</span><input id="stop-at" type="number" min="0" max="9007199254740991" step="1" value="0" required><small>0 = aucun objectif.</small></label>
+                  <label class="field"><span>Maximum de copies par session</span><input id="max-copies" type="number" min="0" max="9007199254740991" step="1" value="0" required><small>0 = illimité.</small></label>
+                </div>
+              </article>
+
+              <article class="panel settings-panel">
+                <div class="panel-heading"><div><p class="eyebrow">AFFICHAGE</p><h2>Format des nombres</h2></div></div>
+                <label class="field field-spaced"><span>Format à copier</span>
+                  <select id="math-mode">
+                    <option value="none">Normal</option><option value="random">Aléatoire</option><option value="addition">Addition</option><option value="sqrt">Racine carrée</option><option value="binary">Binaire</option><option value="hex">Hexadécimal</option><option value="sixseven">Décomposition par 67</option>
+                  </select>
+                </label>
+                <label class="field field-spaced">
+                  <span class="range-heading">Chance d’utiliser le format <output id="probability-value">100 %</output></span>
+                  <input id="probability" type="range" min="0" max="100" step="1" value="100">
+                  <small>À 0 %, le nombre est toujours copié au format normal.</small>
+                </label>
+                <label class="toggle-row">
+                  <span><strong>Continuer après une erreur</strong><small>Sinon, le compteur se met en pause après le signalement.</small></span>
+                  <input id="continue-after-error" type="checkbox"><i aria-hidden="true"></i>
+                </label>
+              </article>
+            </div>
+            <article class="info-banner"><span class="info-icon" aria-hidden="true">i</span><p><strong>Vous gardez le contrôle.</strong> Le bouton « Copier » ne fait que placer le nombre dans le presse-papiers. L’envoi et la confirmation restent manuels.</p></article>
+          </section>
+
+          <section id="page-history" class="page" aria-labelledby="history-title" hidden>
+            <header class="page-heading">
+              <div><p class="eyebrow">JOURNAL LOCAL</p><h1 id="history-title">Historique</h1><p class="page-subtitle">Retrouvez les actions de vos sessions, conservées sur cet appareil.</p></div>
+              <div class="heading-actions"><button id="export-history-button" class="button button-outline" type="button"><span aria-hidden="true">↧</span> Exporter en CSV</button><button id="clear-history-button" class="button button-danger-quiet" type="button">Effacer l’historique</button></div>
+            </header>
+            <article class="panel history-panel">
+              <div class="history-toolbar">
+                <label class="search-field"><span aria-hidden="true">⌕</span><input id="history-search" type="search" placeholder="Rechercher dans l’historique…" autocomplete="off"></label>
+                <label class="filter-field"><span>Type</span><select id="history-filter"><option value="all">Toutes les actions</option><option value="copy">Copies</option><option value="confirm">Confirmations</option><option value="mistake">Erreurs</option><option value="session">Sessions</option><option value="settings">Réglages</option></select></label>
+                <span id="history-count" class="result-count">0 action</span>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>Action</th><th>Nombre</th><th>Détail</th><th>Date et heure</th></tr></thead>
+                  <tbody id="history-list"></tbody>
+                </table>
+                <div id="history-empty" class="empty-state"><span class="empty-icon" aria-hidden="true">◷</span><strong>Aucune activité trouvée</strong><p>Les copies, validations et réglages apparaîtront ici.</p></div>
+              </div>
+            </article>
+          </section>
+
+          <section id="page-stats" class="page" aria-labelledby="stats-title" hidden>
+            <header class="page-heading">
+              <div><p class="eyebrow">ANALYSE LOCALE</p><h1 id="stats-title">Statistiques</h1><p class="page-subtitle">Suivez vos totaux, votre régularité et l’activité de cet espace.</p></div>
+              <div class="heading-actions">
+                <label class="filter-field"><span>Période du graphique</span><select id="stats-period"><option value="7">7 derniers jours</option><option value="30">30 derniers jours</option><option value="90">90 derniers jours</option></select></label>
+                <button id="export-stats-button" class="button button-outline" type="button">Exporter les stats CSV</button>
+              </div>
+            </header>
+            <div class="analytics-grid">
+              <article class="analytics-card"><span>Copies cumulées</span><strong id="stats-total-copies">0</strong><small>Nombre placé dans le presse-papiers</small></article>
+              <article class="analytics-card"><span>Comptes confirmés</span><strong id="stats-total-confirmed">0</strong><small>Confirmations manuelles</small></article>
+              <article class="analytics-card"><span>Taux de confirmation</span><strong id="stats-confirmation-rate">0 %</strong><small>Confirmations / copies</small></article>
+              <article class="analytics-card"><span>Erreurs signalées</span><strong id="stats-total-mistakes">0</strong><small>Réinitialisations signalées</small></article>
+              <article class="analytics-card"><span>Sessions lancées</span><strong id="stats-sessions">1</strong><small>Dans cet espace</small></article>
+              <article class="analytics-card"><span>Meilleur nombre</span><strong id="stats-best-count">0</strong><small>Plus haute confirmation enregistrée</small></article>
+              <article class="analytics-card"><span>Meilleure série</span><strong id="stats-best-streak">0</strong><small>Confirmations sans erreur</small></article>
+              <article class="analytics-card"><span>Temps suivi</span><strong id="stats-total-time">00:00</strong><small>Temps de session cumulé</small></article>
+              <article class="analytics-card"><span>Jours actifs</span><strong id="stats-active-days">0</strong><small>Sur la période sélectionnée</small></article>
+              <article class="analytics-card"><span>Actions / jour</span><strong id="stats-daily-average">0</strong><small>Moyenne sur la période</small></article>
+              <article class="analytics-card"><span>Série actuelle</span><strong id="stats-current-streak">0</strong><small>Confirmations consécutives</small></article>
+            </div>
+            <div class="section-grid analytics-layout">
+              <article class="panel">
+                <div class="panel-heading"><div><p class="eyebrow">TENDANCE</p><h2>Activité quotidienne</h2></div><label class="filter-field"><span>Type</span><select id="stats-event-filter"><option value="all">Toutes</option><option value="copy">Copies</option><option value="confirm">Confirmations</option><option value="mistake">Erreurs</option></select></label></div>
+                <p id="stats-activity-caption" class="panel-description"></p>
+                <div class="chart-legend" aria-label="Légende du graphique">
+                  <span><i class="legend-copy" aria-hidden="true"></i>Copies</span>
+                  <span><i class="legend-confirm" aria-hidden="true"></i>Confirmations</span>
+                  <span><i class="legend-mistake" aria-hidden="true"></i>Erreurs</span>
+                </div>
+                <div id="stats-chart" class="activity-chart" role="list" aria-label="Activité quotidienne empilée"></div>
+                <div id="stats-empty" class="empty-state empty-inline"><span class="empty-icon" aria-hidden="true">▤</span><strong>Pas encore d’activité sur cette période</strong><p>Vos prochaines actions apparaîtront ici.</p></div>
+              </article>
+              <article class="panel">
+                <div class="panel-heading"><div><p class="eyebrow">SYNTHÈSE</p><h2>En bref</h2></div></div>
+                <dl class="summary-list analytics-summary">
+                  <div><dt>Confirmations par session</dt><dd id="stats-average-session">0</dd></div>
+                  <div><dt>Taux d’erreur</dt><dd id="stats-error-rate">0 %</dd></div>
+                  <div><dt>Durée de la session actuelle</dt><dd id="stats-current-duration">00:00</dd></div>
+                  <div><dt>Jour le plus actif</dt><dd id="stats-busiest-day">—</dd></div>
+                  <div><dt>Heure la plus active</dt><dd id="stats-busiest-hour">—</dd></div>
+                  <div><dt>Actions visibles dans le journal</dt><dd id="stats-visible-events">0</dd></div>
+                </dl>
+                <div class="hourly-chart-heading"><h3>Activité par heure</h3><span id="stats-hour-peak">Pic : —</span></div>
+                <div id="stats-hour-chart" class="hour-chart" role="img" aria-label="Répartition des actions par heure"></div>
+                <p id="stats-hour-caption" class="analytics-footnote">Le graphique utilise les actions locales visibles dans la période choisie.</p>
+                <p class="analytics-footnote">Le journal conserve les 500 dernières actions. Les totaux cumulés sont sauvegardés séparément par espace.</p>
+              </article>
+            </div>
+          </section>
+
+          <section id="page-profiles" class="page" aria-labelledby="profiles-title" hidden>
+            <header class="page-heading">
+              <div><p class="eyebrow">RÉGLAGES ENREGISTRÉS</p><h1 id="profiles-title">Profils</h1><p class="page-subtitle">Préparez plusieurs configurations et passez de l’une à l’autre.</p></div>
+            </header>
+            <div class="section-grid profiles-layout">
+              <article class="panel">
+                <div class="panel-heading"><div><p class="eyebrow">MES PROFILS</p><h2>Enregistrer la configuration actuelle</h2></div></div>
+                <div class="profile-create"><label class="field"><span>Nom du profil</span><input id="profile-name" type="text" maxlength="40" placeholder="Ex. Comptage classique" autocomplete="off"></label><button id="save-profile-button" class="button button-primary" type="button">Enregistrer ce profil</button></div>
+                <div id="profile-list" class="profiles-list"></div>
+                <div id="profiles-empty" class="empty-state empty-inline"><span class="empty-icon" aria-hidden="true">◇</span><strong>Pas encore de profil</strong><p>Enregistrez vos réglages pour les retrouver en un clic.</p></div>
+              </article>
+              <article class="panel presets-panel">
+                <div class="panel-heading"><div><p class="eyebrow">DÉMARRAGE RAPIDE</p><h2>Configurations prêtes à l’emploi</h2></div></div>
+                <button class="preset-button" data-preset="classic" type="button"><span class="preset-icon preset-blue">01</span><span><strong>Classique</strong><small>Pas de 1, format normal, sans limite.</small></span><b>→</b></button>
+                <button class="preset-button" data-preset="challenge" type="button"><span class="preset-icon preset-violet">1K</span><span><strong>Défi 1 000</strong><small>Objectif fixé à 1 000, format normal.</small></span><b>→</b></button>
+                <button class="preset-button" data-preset="expressions" type="button"><span class="preset-icon preset-green">ƒx</span><span><strong>Expressions</strong><small>Formats mathématiques aléatoires.</small></span><b>→</b></button>
+                <p class="preset-footnote">Une configuration prête à l’emploi remplace les réglages de la session, sans supprimer les profils enregistrés.</p>
+              </article>
+            </div>
+          </section>
+
+          <section id="page-workspaces" class="page" aria-labelledby="workspaces-title" hidden>
+            <header class="page-heading">
+              <div><p class="eyebrow">MULTI-INSTANCE</p><h1 id="workspaces-title">Espaces de comptage</h1><p class="page-subtitle">Ouvrez plusieurs fenêtres avec un compteur, un historique et une progression séparés.</p></div>
+              <button id="create-workspace-button" class="button button-primary" type="button"><span aria-hidden="true">＋</span> Nouvelle instance</button>
+            </header>
+            <article class="panel workspace-panel">
+              <div class="panel-heading"><div><p class="eyebrow">VOS ESPACES</p><h2>Fenêtres indépendantes</h2></div><span class="panel-icon" aria-hidden="true">▦</span></div>
+              <p class="panel-description">Chaque espace s’ouvre dans sa propre fenêtre et conserve ses propres nombres, statistiques et historique. Les profils enregistrés restent disponibles dans toutes les fenêtres.</p>
+              <div id="workspace-list" class="workspace-list"></div>
+              <div id="workspaces-empty" class="empty-state empty-inline" hidden><span class="empty-icon" aria-hidden="true">▦</span><strong>Aucun espace disponible</strong><p>Créez un espace pour démarrer une nouvelle instance.</p></div>
+            </article>
+            <article class="panel workspace-sync-panel">
+              <div class="panel-heading"><div><p class="eyebrow">SYNCHRONISATION LOCALE</p><h2>Copier le compteur vers un autre espace</h2></div><span class="panel-icon" aria-hidden="true">⇄</span></div>
+              <p class="panel-description">Copie le dernier nombre confirmé et les règles de l’espace actuel vers un autre espace de ce compte. L’historique et les statistiques de destination restent séparés. Aucun message Discord n’est lu ni envoyé.</p>
+              <div class="workspace-sync-controls">
+                <label class="field"><span>Espace de destination</span><select id="sync-target-workspace"></select></label>
+                <button id="sync-workspace-button" class="button button-primary" type="button">Synchroniser le compteur</button>
+              </div>
+            </article>
+          </section>
+
+          <section id="page-accounts" class="page" aria-labelledby="accounts-title" hidden>
+            <header class="page-heading">
+              <div><p class="eyebrow">PROFILS SÉPARÉS</p><h1 id="accounts-title">Comptes Discord</h1><p class="page-subtitle">Associez des comptes via l’autorisation officielle Discord, puis ouvrez un espace de données distinct pour chacun.</p></div>
+              <button id="open-local-account-button" class="button button-outline" type="button">Ouvrir le compte local</button>
+            </header>
+            <div class="section-grid accounts-layout">
+              <article class="panel settings-panel">
+                <div class="panel-heading"><div><p class="eyebrow">AUTORISATION OFFICIELLE</p><h2>Associer un compte</h2></div><span class="panel-icon" aria-hidden="true">◎</span></div>
+                <p class="panel-description">La connexion s’ouvre sur Discord dans votre navigateur. AutoCounter demande uniquement le profil de base (scope <code>identify</code>) et n’accède ni aux messages ni aux salons. Pour ajouter plusieurs comptes, connectez d’abord le compte voulu dans ce navigateur.</p>
+                <label class="field"><span>Client ID de votre application Discord</span><input id="account-client-id" type="text" inputmode="numeric" maxlength="20" placeholder="17 à 20 chiffres" autocomplete="off"><small>À créer dans le portail développeur Discord. Ce Client ID n’est pas un jeton secret.</small></label>
+                <label class="field field-spaced"><span>URL de redirection à enregistrer dans l’application Discord</span><input id="oauth-redirect-uri" type="text" value="http://127.0.0.1:32178/oauth/callback" readonly><small>Ajoutez cette adresse dans OAuth2 → Redirects.</small></label>
+                <button id="connect-account-button" class="button button-primary" type="button">Continuer avec Discord</button>
+                <p id="account-connect-status" class="panel-description account-connect-status" role="status" aria-live="polite"></p>
+              </article>
+              <article class="panel settings-panel">
+                <div class="panel-heading"><div><p class="eyebrow">CONFIDENTIALITÉ</p><h2>Autorisation limitée</h2></div><span class="panel-icon" aria-hidden="true">✓</span></div>
+                <ul class="account-privacy-list">
+                  <li>OAuth2 Authorization Code avec PKCE et vérification de l’état.</li>
+                  <li>Le jeton temporaire sert uniquement à lire le profil, puis n’est pas conservé.</li>
+                  <li>Compteurs, historique, profils, préférences et IDs sont isolés par compte et restent sur ce PC.</li>
+                  <li>Aucun bot, self-bot, envoi de message ou accès aux salons.</li>
+                </ul>
+                <p class="panel-description">Dissocier un compte le retire d’AutoCounter et ferme ses fenêtres. Ses données locales restent conservées. Pour révoquer aussi l’autorisation OAuth, retirez AutoCounter dans Discord → Paramètres utilisateur → Applications autorisées.</p>
+              </article>
+            </div>
+            <article class="panel account-list-panel">
+              <div class="panel-heading"><div><p class="eyebrow">COMPTES ASSOCIÉS</p><h2>Vos espaces de compte</h2></div><span id="account-count" class="result-count">0 compte</span></div>
+              <div id="accounts-list" class="accounts-list"></div>
+              <div id="accounts-empty" class="empty-state empty-inline"><span class="empty-icon" aria-hidden="true">◎</span><strong>Aucun compte associé</strong><p>Le compte local reste disponible. Associez un compte Discord pour créer son espace indépendant.</p></div>
+            </article>
+          </section>
+
+          <section id="page-settings" class="page" aria-labelledby="preferences-title" hidden>
+            <header class="page-heading">
+              <div><p class="eyebrow">PERSONNALISATION</p><h1 id="preferences-title">Préférences</h1><p class="page-subtitle">Ajustez l’apparence et le comportement de l’application.</p></div>
+            </header>
+            <div class="section-grid">
+              <article class="panel settings-panel">
+                <div class="panel-heading"><div><p class="eyebrow">APPARENCE</p><h2>Personnalise ton espace</h2></div><span class="panel-icon" aria-hidden="true">✦</span></div>
+                <div class="appearance-group">
+                  <div class="appearance-group-heading"><strong>Thème de l’application</strong><small>Le changement est appliqué et enregistré instantanément.</small></div>
+                  <div class="theme-choice-grid" role="group" aria-label="Thème de l’application">
+                    <button class="theme-choice-button" data-theme-choice="dark" type="button" aria-pressed="false">
+                      <span class="theme-choice-preview theme-preview-dark" aria-hidden="true"><i></i><i></i><i></i></span>
+                      <span class="theme-choice-copy"><strong>Sombre</strong><small>Confort visuel</small></span>
+                    </button>
+                    <button class="theme-choice-button" data-theme-choice="light" type="button" aria-pressed="false">
+                      <span class="theme-choice-preview theme-preview-light" aria-hidden="true"><i></i><i></i><i></i></span>
+                      <span class="theme-choice-copy"><strong>Clair</strong><small>Lumineux et net</small></span>
+                    </button>
+                    <button class="theme-choice-button" data-theme-choice="system" type="button" aria-pressed="false">
+                      <span class="theme-choice-preview theme-preview-system" aria-hidden="true"><i></i><i></i><i></i></span>
+                      <span class="theme-choice-copy"><strong>Automatique</strong><small>Suit Windows</small></span>
+                    </button>
+                  </div>
+                </div>
+                <div class="appearance-group">
+                  <div class="appearance-group-heading"><strong>Ambiances prêtes à l’emploi</strong><small>Applique un thème et une couleur en un clic.</small></div>
+                  <div class="appearance-presets" role="group" aria-label="Ambiances prêtes à l’emploi">
+                    <button class="appearance-preset" data-appearance-preset="midnight" type="button" aria-pressed="false"><i class="preset-swatch preset-midnight" aria-hidden="true"></i><span>Minuit</span></button>
+                    <button class="appearance-preset" data-appearance-preset="amethyst" type="button" aria-pressed="false"><i class="preset-swatch preset-amethyst" aria-hidden="true"></i><span>Améthyste</span></button>
+                    <button class="appearance-preset" data-appearance-preset="forest" type="button" aria-pressed="false"><i class="preset-swatch preset-forest" aria-hidden="true"></i><span>Forêt</span></button>
+                    <button class="appearance-preset" data-appearance-preset="ocean" type="button" aria-pressed="false"><i class="preset-swatch preset-ocean" aria-hidden="true"></i><span>Océan</span></button>
+                    <button class="appearance-preset" data-appearance-preset="sunrise" type="button" aria-pressed="false"><i class="preset-swatch preset-sunrise" aria-hidden="true"></i><span>Aurore</span></button>
+                    <button class="appearance-preset" data-appearance-preset="sakura" type="button" aria-pressed="false"><i class="preset-swatch preset-sakura" aria-hidden="true"></i><span>Sakura</span></button>
+                    <button class="appearance-preset" data-appearance-preset="coral" type="button" aria-pressed="false"><i class="preset-swatch preset-coral" aria-hidden="true"></i><span>Corail</span></button>
+                    <button class="appearance-preset" data-appearance-preset="nebula" type="button" aria-pressed="false"><i class="preset-swatch preset-nebula" aria-hidden="true"></i><span>Nébuleuse</span></button>
+                  </div>
+                </div>
+                <div class="appearance-group appearance-accent-group">
+                  <div class="appearance-group-heading"><strong>Couleur d’accent</strong><small>Personnalise les boutons et les détails de l’interface.</small></div>
+                  <div class="accent-choice-grid" role="group" aria-label="Couleur d’accent">
+                    <button class="accent-choice-button" data-accent-choice="blue" type="button" aria-pressed="false"><i class="accent-swatch accent-swatch-blue" aria-hidden="true"></i><span>Bleu</span></button>
+                    <button class="accent-choice-button" data-accent-choice="violet" type="button" aria-pressed="false"><i class="accent-swatch accent-swatch-violet" aria-hidden="true"></i><span>Violet</span></button>
+                    <button class="accent-choice-button" data-accent-choice="mint" type="button" aria-pressed="false"><i class="accent-swatch accent-swatch-mint" aria-hidden="true"></i><span>Menthe</span></button>
+                    <button class="accent-choice-button" data-accent-choice="amber" type="button" aria-pressed="false"><i class="accent-swatch accent-swatch-amber" aria-hidden="true"></i><span>Ambre</span></button>
+                    <button class="accent-choice-button" data-accent-choice="rose" type="button" aria-pressed="false"><i class="accent-swatch accent-swatch-rose" aria-hidden="true"></i><span>Rose</span></button>
+                    <button class="accent-choice-button" data-accent-choice="cyan" type="button" aria-pressed="false"><i class="accent-swatch accent-swatch-cyan" aria-hidden="true"></i><span>Cyan</span></button>
+                    <button class="accent-choice-button" data-accent-choice="indigo" type="button" aria-pressed="false"><i class="accent-swatch accent-swatch-indigo" aria-hidden="true"></i><span>Indigo</span></button>
+                    <button class="accent-choice-button" data-accent-choice="coral" type="button" aria-pressed="false"><i class="accent-swatch accent-swatch-coral" aria-hidden="true"></i><span>Corail</span></button>
+                    <button class="accent-choice-button" data-accent-choice="lime" type="button" aria-pressed="false"><i class="accent-swatch accent-swatch-lime" aria-hidden="true"></i><span>Citron</span></button>
+                    <button class="accent-choice-button" data-accent-choice="teal" type="button" aria-pressed="false"><i class="accent-swatch accent-swatch-teal" aria-hidden="true"></i><span>Glacier</span></button>
+                  </div>
+                </div>
+                <div class="appearance-live-preview" aria-live="polite">
+                  <div><small>APERÇU EN DIRECT</small><strong>Ton espace AutoCounter</strong></div>
+                  <span class="appearance-preview-chip"><i aria-hidden="true"></i> Prêt à compter</span>
+                  <span class="button button-primary appearance-preview-button" aria-hidden="true">Accent</span>
+                </div>
+                <label class="toggle-row"><span><strong>Mode compact</strong><small>Réduit l’espace entre les panneaux.</small></span><input id="compact-mode" type="checkbox"><i aria-hidden="true"></i></label>
+                <label class="toggle-row"><span><strong>Effets d’ambiance</strong><small>Halo animé discret ; le réglage de mouvement réduit de Windows reste respecté.</small></span><input id="ambient-effects" type="checkbox"><i aria-hidden="true"></i></label>
+              </article>
+              <article class="panel settings-panel">
+                <div class="panel-heading"><div><p class="eyebrow">CONFORT</p><h2>Comportement</h2></div></div>
+                <label class="toggle-row"><span><strong>Garder la fenêtre au premier plan</strong><small>La fenêtre reste visible au-dessus des autres.</small></span><input id="always-on-top" type="checkbox"><i aria-hidden="true"></i></label>
+                <label class="toggle-row"><span><strong>Notifications de bureau</strong><small>Afficher un rappel discret après une copie ou confirmation.</small></span><input id="notifications-enabled" type="checkbox"><i aria-hidden="true"></i></label>
+                <div class="shortcut-list">
+                  <p class="eyebrow">RACCOURCIS CLAVIER</p>
+                  <p class="panel-description">Activez ou désactivez chaque raccourci. Cliquez sur sa combinaison pour en enregistrer une nouvelle. Les raccourcis s’appliquent uniquement quand AutoCounter est actif.</p>
+                  <div id="shortcut-settings-list" class="shortcut-settings-list"></div>
+                </div>
+              </article>
+            </div>
+            <article class="panel settings-panel discord-config-panel">
+              <div class="panel-heading">
+                <div><p class="eyebrow">CONFIGURATION LOCALE</p><h2>Identifiants Discord</h2></div>
+                <span class="status-chip" data-state="paused"><i aria-hidden="true"></i>Hors ligne</span>
+              </div>
+              <p class="panel-description">Ces identifiants sont enregistrés uniquement sur ce PC. Ils ne déclenchent aucune connexion, lecture ou action Discord.</p>
+              <div class="form-grid">
+                <label class="field">
+                  <span>ID du serveur (facultatif)</span>
+                  <input id="discord-guild-id" type="text" inputmode="numeric" maxlength="20" placeholder="17 à 20 chiffres" autocomplete="off">
+                  <small>Copiez l’identifiant du serveur depuis Discord.</small>
+                </label>
+                <label class="field">
+                  <span>ID du salon (facultatif)</span>
+                  <input id="discord-channel-id" type="text" inputmode="numeric" maxlength="20" placeholder="17 à 20 chiffres" autocomplete="off">
+                  <small>Copiez l’identifiant du salon depuis Discord.</small>
+                </label>
+              </div>
+              <div class="discord-config-actions">
+                <button id="save-discord-config" class="button button-primary" type="button">Enregistrer les identifiants</button>
+                <button id="clear-discord-config" class="button button-danger-quiet" type="button">Effacer les identifiants</button>
+              </div>
+              <div class="discord-token-note" role="note">
+                <span aria-hidden="true">🔒</span>
+                <p><strong>Aucun champ de jeton.</strong> La connexion passe uniquement par OAuth2 officiel. Le jeton temporaire est utilisé en mémoire pour lire le profil, puis n’est pas conservé.</p>
+              </div>
+            </article>
+            <article class="privacy-banner"><span aria-hidden="true">✓</span><div><strong>Vos données restent sur votre PC</strong><p>Historique, profils, préférences et identifiants sont stockés localement et séparés par compte. Seule l’autorisation OAuth officielle nécessite une connexion à Discord.</p></div></article>
+          </section>
+
+          <footer class="app-footer"><span><i aria-hidden="true"></i> Application de bureau · données locales</span><span>Version <b id="app-version">Chargement…</b></span></footer>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>
